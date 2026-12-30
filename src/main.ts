@@ -1,10 +1,11 @@
+import { decode, encode, MAX_BYTES, SetupOnly, TooLarge, type Workspace, type Provenance } from './workspace.ts';
 import { densityMatrix, spinor, probabilities, purity, norm, axisVector, dot, type Axis, type Complex, type Vec3 } from './quantum.ts';
 import { createLab, prepareState, reprepare, rotateState, measureState, runProtocol, calculateTime, calculateFamily, type TimeRun, type FamilyRun, type BatchRun, type EvolutionMethod, type Operation, type Lab } from './lab.ts';
 import { lessonContent, type Language } from './lessons.ts';
 import { translator, type TextKey } from './i18n.ts';
 import { blochSvg, lineChart } from './plots.ts';
-import { getBoxMode, selectBoxExperiment, renderBox, handleBoxClick, handleBoxInput, handleBoxChange, refreshBoxInputs, captureBoxDetails, boxSnapshot, boxExportSetup, boxExportData, boxFigureMetadata, type BoxMode } from './box-ui.ts';
-import { getOscillatorMode, selectOscillatorExperiment, renderOscillator, handleOscillatorClick, handleOscillatorInput, handleOscillatorChange, captureOscillatorDetails, oscillatorSnapshot, oscillatorExportSetup, oscillatorExportData, oscillatorFigureMetadata, type OscillatorMode } from './oscillator-ui.ts';
+import { boxSectionOpen, captureBox, installBox, boxSummary, getBoxMode, selectBoxExperiment, renderBox, handleBoxClick, handleBoxInput, handleBoxChange, refreshBoxInputs, captureBoxDetails, boxSnapshot, boxExportSetup, boxExportData, boxFigureMetadata, type BoxMode } from './box-ui.ts';
+import { oscillatorSectionOpen, captureOscillator, installOscillator, oscillatorSummary, getOscillatorMode, selectOscillatorExperiment, renderOscillator, handleOscillatorClick, handleOscillatorInput, handleOscillatorChange, captureOscillatorDetails, oscillatorSnapshot, oscillatorExportSetup, oscillatorExportData, oscillatorFigureMetadata, type OscillatorMode } from './oscillator-ui.ts';
 import { dataCsv, downloadText, figureSvg, type DataExport } from './exports.ts';
 
 type Mode = 'state' | 'time' | 'family';
@@ -34,22 +35,22 @@ let codeFragment = 'probabilities';
 let source: SourceInfo | null = null;
 let notice: TextKey | null = null;
 let noticeIsError = false;
-let openSections = new Set<string>(window.matchMedia('(max-width: 700px)').matches ? [] : ['prepare-section', 'operations-section', 'time-controls-section', 'math-section']);
+let openSections = new Set<string>(['prepare-section', 'operations-section']);
 let draft = { theta: 90, phi: 0, length: 1, preset: 'plusX', rotationAxis: 'z' as Axis, rotationAngle: 90, measurementAxis: 'z' as Axis, protocol: 'z', trials: 100, seed: 123456789, hx: 0, hy: 0, hz: 0.5, end: 12, method: 'spectral' as EvolutionMethod, delta: 0.6 };
 type Draft = typeof draft;
 type Origin = 'default' | 'prepared' | 'state-transfer' | 'time-transfer' | 'family-transfer';
 type Session = { lab: Lab; draft: Draft; openSections: Set<string>; codeFragment: string; origin: Origin; transfer: Record<string, unknown> | null };
 const sessions: Record<Mode, Session> = {
   state: { lab, draft, openSections, codeFragment, origin: 'default', transfer: null },
-  time: { lab: createLab(), draft: { ...draft }, openSections: new Set(openSections), codeFragment: 'spectral', origin: 'default', transfer: null },
-  family: { lab: createLab(), draft: { ...draft }, openSections: new Set(openSections), codeFragment: 'spectrum', origin: 'default', transfer: null },
+  time: { lab: createLab(), draft: { ...draft }, openSections: new Set(['time-controls-section']), codeFragment: 'spectral', origin: 'default', transfer: null },
+  family: { lab: createLab(), draft: { ...draft }, openSections: new Set<string>(), codeFragment: 'spectrum', origin: 'default', transfer: null },
 };
 let renderedContext = '';
 const words = (mn: string, en: string): string => lang === 'mn' ? mn : en;
 function captureDetails(): void {
   if (system === 'box') { captureBoxDetails(app); return; }
   if (system === 'oscillator') { captureOscillatorDetails(app); return; }
-  for (const d of app.querySelectorAll<HTMLDetailsElement>('details[id]')) d.open ? openSections.add(d.id) : openSections.delete(d.id);
+  for (const d of app.querySelectorAll<HTMLDetailsElement>('details[id]:not(#workspace-files)')) d.open ? openSections.add(d.id) : openSections.delete(d.id);
 }
 function saveSession(): void {
   Object.assign(sessions[mode], { lab, draft, openSections, codeFragment });
@@ -89,7 +90,7 @@ const button = (action: string, label: string, cls = '', extra = ''): string => 
 };
 const detail = (id: string, title: string, body: string, cls = ''): string => `<details id="${id}" class="${cls}" ${openSections.has(id) ? 'open' : ''}><summary>${title}<span class="chevron" aria-hidden="true">⌄</span></summary>${body}</details>`;
 const range = (key: 'theta' | 'phi' | 'length', label: string, min: number, max: number, step: number, suffix: string): string => `<div class="range-field"><label for="${key}">${label}<output data-output="${key}">${draft[key]}${suffix}</output></label><input id="${key}" data-draft="${key}" type="range" min="${min}" max="${max}" step="${step}" value="${draft[key]}" data-suffix="${suffix}"></div>`;
-const numberField = (key: string, label: string, value: number, min: number, max: number, step: string | number): string => `<label class="number-field" for="${key}"><span>${label}</span><input id="${key}" type="number" data-draft="${key}" min="${min}" max="${max}" step="${step}" value="${value}" required></label>`;
+const numberField = (key: string, label: string, value: number, min: number, max: number, step: string | number): string => `<label class="number-field" for="${key}"><span>${label}</span><input id="${key}" type="number" data-draft="${key}" min="${min}" max="${max}" step="${step}" value="${Number.isNaN(value) ? '' : value}" required></label>`;
 const timePoint = (run: TimeRun, index: number) => run.points[Math.round(index * (run.points.length - 1) / 200)];
 
 function binding(): Binding {
@@ -114,13 +115,13 @@ function eligibleTools(b: Binding = binding()): Tool[] {
 }
 function preparationControls(): string {
   const choices: TextKey[] = ['plusZ', 'minusZ', 'plusX', 'minusX', 'plusY', 'mixed'];
-  return detail('prepare-section', `<span class="section-number">01</span>${t('preparation')}`, `<form id="prepare-form"><p class="help preparation-draft-label">${t('draft')} · ${words('Бэлтгэх товчоор хэрэгжүүлнэ.', 'Apply with Prepare state.')}</p><label class="field-label" for="preset">${t('preset')}</label><select id="preset" data-draft="preset">${choices.map(key => option(key, t(key), draft.preset)).join('')}${option('custom', t('custom'), draft.preset)}</select>${range('theta', t('polar'), 0, 180, 1, '°')}${range('phi', t('azimuth'), 0, 360, 1, '°')}${range('length', t('length'), 0, 1, 0.01, '')}<p class="help">${t('lengthHelp')}</p>${button('prepare', t('prepare'), 'primary full', 'id="prepare-button"')}${button('reprepare', t('reset'), 'text-button full', `title="${t('resetHelp')}"`)}</form>`, 'control-section');
+  return detail('prepare-section', `<span class="section-number">01</span>${t('preparation')}`, `<form id="prepare-form"><label class="field-label" for="preset">${t('preset')}</label><select id="preset" data-draft="preset">${choices.map(key => option(key, t(key), draft.preset)).join('')}${option('custom', t('custom'), draft.preset)}</select>${detail('state-options', words('Өнцөг ба векторын урт', 'Angles and vector length'), `<p class="help preparation-draft-label">${t('draft')} · ${words('Бэлтгэх товчоор хэрэгжүүлнэ.', 'Apply with Prepare state.')}</p>${range('theta', t('polar'), 0, 180, 1, '°')}${range('phi', t('azimuth'), 0, 360, 1, '°')}${range('length', t('length'), 0, 1, 0.01, '')}<p class="help">${t('lengthHelp')}</p>`, 'advanced')}${button('prepare', t('prepare'), 'primary full', 'id="prepare-button"')}${button('reprepare', t('reset'), 'text-button full', `title="${t('resetHelp')}"`)}</form>`, 'control-section');
 }
 function stateControls(): string {
-  return `${preparationControls()}<details id="operations-section" class="control-section" ${openSections.has('operations-section') ? 'open' : ''}><summary><span class="section-number">02</span>${t('operations')}<span class="chevron" aria-hidden="true">⌄</span></summary><form id="operation-form"><label class="field-label">${t('rotation')}</label><div class="input-row"><label class="small-select" for="rotation-axis">${t('axis')}<select id="rotation-axis" data-draft="rotationAxis">${axes(draft.rotationAxis)}</select></label>${numberField('rotationAngle', `${t('angle')} °`, draft.rotationAngle, -360, 360, 1)}</div>${button('rotate', t('rotate'), 'secondary full')}<div class="rule"></div><label class="field-label" for="measurement-axis">${t('measurement')}</label><div class="button-row"><select id="measurement-axis" aria-label="${t('axis')}" data-draft="measurementAxis">${axes(draft.measurementAxis)}</select>${button('measure', t('measure'), 'primary', 'id="measure-button"')}</div><p class="help">${t('measureHelp')}</p></form></details>${detail('sampling-section', `<span class="section-number">03</span>${t('repetitions')}`, `<form id="sampling-form"><label class="field-label" for="protocol">${t('protocol')}</label><select id="protocol" data-draft="protocol">${['x', 'y', 'z', 'zz', 'zxz'].map(v => option(v, v.split('').join(' → '), draft.protocol)).join('')}</select><div class="input-row">${numberField('trials', t('copies'), draft.trials, 1, 2000, 1)}</div>${button('sample', t('sample'), 'primary full', 'id="sample-button"')}<p class="help">${t('samplingHelp')}</p><div class="rule"></div>${numberField('seed', t('seed'), draft.seed, 0, 4294967295, 1)}${button('seed', t('resetSeed'), 'text-button full')}<p class="help">${t('seeded')}</p></form>`, 'control-section')}`;
+  return `${preparationControls()}<details id="operations-section" class="control-section" ${openSections.has('operations-section') ? 'open' : ''}><summary><span class="section-number">02</span>${t('operations')}<span class="chevron" aria-hidden="true">⌄</span></summary><form id="measure-form"><label class="field-label" for="measurement-axis">${t('measurement')}</label><div class="button-row"><select id="measurement-axis" aria-label="${t('axis')}" data-draft="measurementAxis">${axes(draft.measurementAxis)}</select>${button('measure', t('measure'), 'primary', 'id="measure-button"')}</div><p class="help">${t('measureHelp')}</p></form>${detail('rotation-options', t('rotation'), `<form id="rotation-form"><div class="input-row"><label class="small-select" for="rotation-axis">${t('axis')}<select id="rotation-axis" data-draft="rotationAxis">${axes(draft.rotationAxis)}</select></label>${numberField('rotationAngle', `${t('angle')} °`, draft.rotationAngle, -360, 360, 1)}</div>${button('rotate', t('rotate'), 'secondary full')}</form>`, 'advanced')}</details>${detail('sampling-section', `<span class="section-number">03</span>${t('repetitions')}`, `<form id="sampling-form"><label class="field-label" for="protocol">${t('protocol')}</label><select id="protocol" data-draft="protocol">${['x', 'y', 'z', 'zz', 'zxz'].map(v => option(v, v.split('').join(' → '), draft.protocol)).join('')}</select><div class="input-row">${numberField('trials', t('copies'), draft.trials, 1, 2000, 1)}</div>${button('sample', t('sample'), 'primary full', 'id="sample-button"')}<p class="help">${t('samplingHelp')}</p><div class="rule"></div>${numberField('seed', t('seed'), draft.seed, 0, 4294967295, 1)}${button('seed', t('resetSeed'), 'text-button full')}<p class="help">${t('seeded')}</p></form>`, 'control-section')}`;
 }
 function timeControls(): string {
-  return `<details id="time-controls-section" class="control-section" ${openSections.has('time-controls-section') ? 'open' : ''}><summary><span class="section-number">01</span>${t('timeSetup')}<span class="chevron" aria-hidden="true">⌄</span></summary><p class="formula control-formula">H = h · σ</p><form id="time-form"><div class="triple-input">${numberField('hx', 'hₓ', draft.hx, -5, 5, 0.1)}${numberField('hy', 'hᵧ', draft.hy, -5, 5, 0.1)}${numberField('hz', 'h_z', draft.hz, -5, 5, 0.1)}</div>${numberField('end', t('duration'), draft.end, 0.1, 100, 'any')}<label class="field-label" for="evolution-method">${t('method')}</label><select id="evolution-method" data-draft="method">${option('spectral', t('spectral'), draft.method)}${option('bloch', t('blochMethod'), draft.method)}</select><p class="help">${t('hHelp')}</p><div class="input-state"><span>${words('Дараагийн тооцооны эхний төлөв', 'Initial state for next calculation')}</span><code>${vectorText(lab.current)}</code></div>${button('calculate-time', t('calculate'), 'primary full', 'id="calculate-time"')}<p class="help">${t('refreshHelp')}</p></form></details>${preparationControls()}`;
+  return `<details id="time-controls-section" class="control-section" ${openSections.has('time-controls-section') ? 'open' : ''}><summary><span class="section-number">01</span>${t('timeSetup')}<span class="chevron" aria-hidden="true">⌄</span></summary><p class="formula control-formula">H = h · σ</p><form id="time-form"><div class="triple-input">${numberField('hx', 'hₓ', draft.hx, -5, 5, 0.1)}${numberField('hy', 'hᵧ', draft.hy, -5, 5, 0.1)}${numberField('hz', 'h_z', draft.hz, -5, 5, 0.1)}</div>${numberField('end', t('duration'), draft.end, 0.1, 100, 'any')}<label class="field-label" for="evolution-method">${t('method')}</label><select id="evolution-method" data-draft="method">${option('spectral', t('spectral'), draft.method)}${option('bloch', t('blochMethod'), draft.method)}</select>${button('calculate-time', t('calculate'), 'primary full', 'id="calculate-time"')}<p class="help">${t('hHelp')}</p><div class="input-state"><span>${words('Дараагийн тооцооны эхний төлөв', 'Initial state for next calculation')}</span><code>${vectorText(lab.current)}</code></div><p class="help">${t('refreshHelp')}</p></form></details>${preparationControls()}`;
 }
 function familyControls(): string {
   return `<section class="control-section"><h3><span class="section-number">01</span>${t('familySetup')}</h3><p class="formula control-formula">H(λ) = Δσₓ + λσ_z</p><form id="family-form">${numberField('delta', t('coupling'), draft.delta, 0, 3, 0.05)}${button('calculate-family', t('calculateFamily'), 'primary full', 'id="calculate-family"')}<p class="help">${t('familyHelp')}</p></form><div class="rule"></div><label class="field-label" for="branch">${t('branch')}</label><select id="branch" data-view="branch">${option('lower', t('lower'), branch)}${option('upper', t('upper'), branch)}</select></section><div class="quiet-note"><span class="note-mark">λ</span><p>${t('familyDescription')}</p></div>`;
@@ -196,10 +197,11 @@ function panelHtml(p: Panel, index: number): string {
 }
 function sourceDisclosure(id: string, title: string): string {
   const snippet = source?.snippets[id];
+  const hashId = id.startsWith('box-') ? id.replace('box-', 'box-hash-') : id.startsWith('oscillator-') ? id.replace('oscillator-', 'osc-hash-') : 'hash-' + id;
   const file = snippet?.sourceFile ?? (id.startsWith('box-') ? 'src/box.ts' : 'src/quantum.ts');
   const ref = source?.revision ?? 'main';
   const url = `https://github.com/gantemur/quantum/blob/${ref}/${file}${snippet ? `#L${snippet.startLine}-L${snippet.endLine}` : ''}`;
-  return `${title ? `<h4>${esc(title)}</h4>` : ''}${snippet ? `<pre tabindex="0"><code>${esc(snippet.code)}</code></pre><div class="source-meta"><a href="${url}" target="_blank" rel="noreferrer">${t('source')} · ${file} ↗</a><span>${source?.revision ? source.revision.slice(0, 12) : t('localBuild')}</span></div><details class="hash-detail"><summary>${t('sourceHash')}</summary><code>${snippet.sourceHash ?? source?.sourceHash}</code></details>` : `<p>${t('unavailableCode')}</p><a href="${url}" target="_blank" rel="noreferrer">${t('source')} ↗</a>`}`;
+  return `${title ? `<h4>${esc(title)}</h4>` : ''}${snippet ? `<pre tabindex="0"><code>${esc(snippet.code)}</code></pre><div class="source-meta"><a href="${url}" target="_blank" rel="noreferrer">${t('source')} · ${file} ↗</a><span>${source?.revision ? source.revision.slice(0, 12) : t('localBuild')}</span></div><details id="${hashId}" class="hash-detail"><summary>${t('sourceHash')}</summary><code>${snippet.sourceHash ?? source?.sourceHash}</code></details>` : `<p>${t('unavailableCode')}</p><a href="${url}" target="_blank" rel="noreferrer">${t('source')} ↗</a>`}`;
 }
 function codeSection(): string {
   const fragments = { probabilities: 'probabilityCode', rotate: 'rotationCode', spectral: 'spectralCode', spectrum: 'spectrumCode', measure: 'measureCode' } as const;
@@ -231,7 +233,7 @@ function navigation(): string {
     : words('Тогтмол энергийн магадлалтай үед интерференц ба байрлалын дундаж хэрхэн өөрчлөгдөх вэ?', 'How do interference and mean position evolve while energy probabilities stay fixed?'))
     : system === 'oscillator' ? (getOscillatorMode() === 'motion' ? words('Когерент төлөвийн квант дундаж классик хөдөлгөөнтэй хэрхэн холбогдох вэ?', 'How does coherent-state quantum motion track the classical oscillator?') : words('Вариац ба Рэлей–Ритц нэг үндсэн төлөвийг хэр сайн ойролцоо болгох вэ?', 'How well do variational and Rayleigh–Ritz methods approximate the same ground state?'))
     : words({ state: 'Бэлтгэл, эргэлт, хэмжилт төлөв болон дараагийн үр дүнг хэрхэн өөрчлөх вэ?', time: 'Өгөгдсөн эхний төлөв тогтмол Гамильтонианы дор хэрхэн хувьсах вэ?', family: 'Гамильтониан өөрчлөгдөхөд энерги ба хувийн төлөвүүд хэрхэн өөрчлөгдөх вэ?' }[mode], { state: 'How do preparation, rotation, and measurement change the state and later outcomes?', time: 'How does a chosen initial state evolve under a fixed Hamiltonian?', family: 'How do energies and eigenstates change across a family of Hamiltonians?' }[mode]);
-  return `<section class="experiment-navigation" aria-label="${words('Систем ба туршилт', 'System and experiment')}"><div class="context-selectors"><label for="system-select"><span class="eyebrow">${words('Систем', 'System')}</span><select id="system-select">${option('qubit', words('Кубит · хоёр төлөвт систем', 'Qubit · two-level system'), system)}${option('box', words('Хязгааргүй 1D хайрцаг', 'Infinite 1D box'), system)}${option('oscillator', words('Гармоник осциллятор', 'Harmonic oscillator'), system)}</select></label><span class="context-arrow" aria-hidden="true">›</span><label for="experiment-select"><span class="eyebrow">${words('Туршилт', 'Experiment')}</span><select id="experiment-select">${experiments.map(([value, label]) => option(value, label, system === 'qubit' ? mode : system === 'box' ? getBoxMode() : getOscillatorMode())).join('')}</select></label><span class="unit-label">ℏ = 1</span></div><h1>${experimentLabel()}</h1><p class="experiment-question">${question}</p><p class="navigation-help">${words('Туршилт солиход тохиргоо, үр дүн, самбарууд хадгалагдана. Төлөв дамжуулахдаа тусгай товчийг ашиглана.', 'Switching experiments preserves settings, results, and panels. Use an explicit transfer to carry a state into another experiment.')}</p></section>`;
+  return `<section class="experiment-navigation" aria-label="${words('Систем ба туршилт', 'System and experiment')}"><div class="context-selectors"><label for="system-select"><span class="eyebrow">${words('Систем', 'System')}</span><select id="system-select">${option('qubit', words('Кубит · хоёр төлөвт систем', 'Qubit · two-level system'), system)}${option('box', words('Хязгааргүй 1D хайрцаг', 'Infinite 1D box'), system)}${option('oscillator', words('Гармоник осциллятор', 'Harmonic oscillator'), system)}</select></label><span class="context-arrow" aria-hidden="true">›</span><label for="experiment-select"><span class="eyebrow">${words('Туршилт', 'Experiment')}</span><select id="experiment-select">${experiments.map(([value, label]) => option(value, label, system === 'qubit' ? mode : system === 'box' ? getBoxMode() : getOscillatorMode())).join('')}</select></label><span class="unit-label">ℏ = 1</span></div><h1>${experimentLabel()}</h1><p class="experiment-question">${question}</p></section>`;
 }
 function resultStatus(): string {
   let dirty = false;
@@ -244,6 +246,122 @@ function resultStatus(): string {
 function exportToolbar(): string {
   return `<div class="export-toolbar" aria-label="${words('Экспорт', 'Export')}"><span>${words('Энэ туршилт', 'This experiment')}</span>${button('export-setup', words('Тохиргоо JSON', 'Setup JSON'), 'text-button')}${button('export-data', words('Өгөгдөл CSV', 'Data CSV'), 'text-button')}${button('export-figure', words('Зураг SVG', 'Figure SVG'), 'text-button')}<small>${words('JSON нь тохиргооны бүртгэл. CSV нь одоогийн үр дүн; SVG нь эхний нээлттэй график.', 'JSON records setup. CSV contains the current result; SVG contains the first expanded graph.')}</small></div>`;
 }
+const workspaceKey = 'quantum-lab-workspace-v1';
+let restoredSource: Provenance | null = null;
+let readGeneration = 0;
+
+function buildInfo(): Provenance {
+  return { version: source?.version ?? '0.3.0', sourceRevision: source?.revision ?? null, numericalSourceHashes: source?.sourceFiles ?? null };
+}
+export function captureQubit() {
+  const snapshot = (s: Session) => ({ ...s, openSections: [...s.openSections] });
+  return { mode, nextPanel, timeIndex, familyIndex, branch, panels,
+    sessions: { state: snapshot(sessions.state), time: snapshot(sessions.time), family: snapshot(sessions.family) } };
+}
+function serialize() {
+  captureDetails(); saveSession();
+  return encode({ kind: 'quantum-lab-workspace', schemaVersion: 1, system,
+    provenance: restoredSource ?? buildInfo(), qubit: captureQubit(), box: captureBox(), oscillator: captureOscillator() });
+}
+function installWorkspace(w: Workspace) {
+  const q = w.qubit;
+  for (const key of ['state','time','family'] as const) {
+    const s = q.sessions[key];
+    sessions[key] = { ...s, openSections: new Set(s.openSections) };
+  }
+  ({ mode, nextPanel, timeIndex, familyIndex, branch } = q);
+  Object.assign(panels, q.panels);
+  ({ lab, draft, openSections, codeFragment } = sessions[mode]);
+  installBox(w.box); installOscillator(w.oscillator);
+  system = w.system; restoredSource = w.provenance; notice = null;
+  render(false);
+}
+function workspaceNotice(mn: string, en: string) {
+  document.getElementById('file-status')!.textContent = words(mn, en);
+}
+function restore(raw: string) {
+  try {
+    const candidate = decode(raw);
+    const replace = words('Долоон туршилтын одоогийн төлөв, засвар, үр дүнг бүгдийг солих уу? Хэл хэвээр үлдэнэ.',
+      'Replace all seven experiments, including unsaved edits and results? Your language stays the same.');
+    if (!confirm(replace)) return;
+    installWorkspace(candidate);
+    workspaceNotice('Долоон туршилтыг сэргээв.', 'Restored all seven experiments, paused.');
+  } catch (error) {
+    if (error instanceof SetupOnly) workspaceNotice('Энэ файл зөвхөн тохиргоо агуулна. Ажлын орон зайн JSON сонгоно уу.',
+      'This is a setup file. Choose a whole-workspace JSON file.');
+    else if (error instanceof TooLarge) workspaceNotice('32 МиБ-аас том файл байна.', 'This workspace exceeds 32 MiB.');
+    else workspaceNotice('Хадгалсан өгөгдөл буруу эсвэл хувилбар тохирохгүй байна.', 'Invalid or unsupported workspace.');
+  }
+}
+async function importFile(input: HTMLInputElement) {
+  const ticket = ++readGeneration;
+  const file = input.files?.[0]; input.value = '';
+  if (!file) return;
+  if (file.size > MAX_BYTES) return workspaceNotice('32 МиБ-аас том файл байна.', 'This file exceeds 32 MiB.');
+  try {
+    const bytes = await file.arrayBuffer();
+    if (ticket === readGeneration) restore(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    if (ticket === readGeneration) workspaceNotice('Файлыг уншиж чадсангүй.', 'Unable to read the file.');
+  }
+}
+function workspaceAction(action: string) {
+  try {
+    if (action === 'workspace-restore') {
+      const raw = localStorage.getItem(workspaceKey);
+      if (raw === null) return workspaceNotice('Хөтөчид хадгалсан зүйл алга.', 'No workspace saved in this browser.');
+      return restore(raw);
+    }
+    const raw = serialize();
+    if (action === 'workspace-download') {
+      downloadText('quantum-workspace.json', raw, 'application/json');
+      return workspaceNotice('JSON файлыг татаж байна.', 'Downloading workspace JSON.');
+    }
+    if (localStorage.getItem(workspaceKey) !== null && !confirm(words('Хөтөчид хадгалсан долоон туршилтыг солих уу?', 'Replace the browser save for all seven experiments?'))) return;
+    localStorage.setItem(workspaceKey, raw);
+    workspaceNotice('Хөтөчид хадгаллаа.', 'Saved in this browser.');
+  } catch (error) {
+    if (error instanceof TooLarge) return workspaceNotice('Ажлын орон зай 32 МиБ-аас том байна.', 'This workspace exceeds 32 MiB.');
+    workspaceNotice('Хадгалах боломжгүй. Хөтчийн зай, оролт болон 32 МиБ хязгаарыг шалгана уу. JSON файл татаж болно.',
+      'Could not save. Check storage, inputs and the 32 MiB limit. Try downloading JSON.');
+  }
+}
+function workspaceFiles(): string {
+  const open = document.querySelector<HTMLDetailsElement>('#workspace-files')?.open;
+  const saved = restoredSource?.sourceRevision?.slice(0, 12);
+  return `<details id="workspace-files" ${open ? 'open' : ''}>
+    <summary>${words('Ажлын орон зай ба файл', 'Workspace & files')} <span aria-hidden="true">⌄</span></summary>
+    <p>${words('Долоон туршилтын засвар, үр дүн, түүх, самбарыг хамтад нь хадгална. Сэргээх эсвэл файл нээхэд бүгдийг сольж, түр зогсооно. Хязгаар 32 МиБ. Хөтчийн багтаамж бага байж болно.',
+      'Save all seven experiments with drafts, results, retained histories and panels. Restoring or importing replaces them all and opens paused. Limit 32 MiB. Browser storage may hold less.')}</p>
+    <div class="file-actions">
+      ${button('workspace-save', words('Хөтөчид хадгалах', 'Save in browser'), 'secondary')}
+      ${button('workspace-restore', words('Хөтчөөс сэргээх', 'Restore from browser'), 'secondary')}
+      ${button('workspace-download', words('JSON татах', 'Download workspace JSON'), 'secondary')}
+      <label for="workspace-import">${words('JSON файлаас сэргээх', 'Import workspace JSON')}</label>
+      <input id="workspace-import" type="file" accept=".json,application/json">
+    </div>
+    <div id="file-status" role="status" aria-live="polite"></div>
+    ${restoredSource ? `<p>${words('Сэргээсэн эх', 'Restored source')} ${esc(saved ?? t('localBuild'))} · ${words('Одоогийн хувилбар', 'Running build')} ${esc(source?.revision?.slice(0,12) ?? t('localBuild'))}</p>` : ''}
+    ${exportToolbar()}<p class="navigation-help">${words('Туршилт солиход тохиргоо, үр дүн, самбарууд хадгалагдана. Төлөв дамжуулахдаа тусгай товчийг ашиглана.', 'Switching experiments preserves settings, results, and panels. Use an explicit transfer to carry a state into another experiment.')}</p>
+  </details>`;
+}
+function summaryText(): string {
+  if (system === 'box') return boxSummary();
+  if (system === 'oscillator') return oscillatorSummary();
+  if (mode === 'family') {
+    const p = lab.family.points[familyIndex];
+    return 'λ=' + fmt(p.lambda, 2) + ' · E± = ±' + fmt(p.data.energies[1]);
+  }
+  const r = binding().r!;
+  if (mode === 'time') return 't=' + fmt(timePoint(lab.time, timeIndex).t) + ' · r=' + vectorText(r);
+  return 'r=' + vectorText(r) + ' · P(+' + draft.measurementAxis + ')=' + fmt(probabilities(r, axisVector(draft.measurementAxis)).plus);
+}
+function refreshSummary() {
+  const element = document.getElementById('current-summary');
+  if (element) element.textContent = summaryText();
+}
+
 function render(capture = true): void {
   const activeId = (document.activeElement as HTMLElement | null)?.id;
   const context = `${system}:${system === 'qubit' ? mode : system === 'box' ? getBoxMode() : getOscillatorMode()}`;
@@ -252,7 +370,10 @@ function render(capture = true): void {
   document.querySelector<HTMLAnchorElement>('.skip')?.setAttribute('href', system === 'box' ? '#box-workspace' : system === 'oscillator' ? '#osc-workspace' : '#workspace');
   document.title = `${t('brand')} · ${experimentLabel()}`;
   const body = system === 'box' ? renderBox(lang, sourceDisclosure) : system === 'oscillator' ? renderOscillator(lang, sourceDisclosure) : `<div class="lab-layout"><aside class="controls" aria-label="${t('experiment')}">${mode === 'state' ? stateControls() : mode === 'time' ? timeControls() : familyControls()}</aside><section class="workspace" id="workspace" tabindex="-1"><div class="workspace-top"><div><span class="eyebrow">${t('method')}</span><button id="method-link" class="method-link" data-action="show-method">${methodLabel()} <span aria-hidden="true">↗</span></button></div><div class="workspace-actions">${button('show-method', '&lt;/&gt;', 'code-button', `aria-label="${t('openMethod')}" title="${t('openMethod')}"`)}${button('add-panel', `+ ${t('addPanel')}`, 'secondary', panels[mode].length >= 4 ? `disabled title="${t('panelLimit')}"` : '')}</div></div>${resultStatus()}${coordinateControls()}<div id="notice" class="notice ${noticeIsError ? 'error' : ''}" role="status" aria-live="polite">${notice ? t(notice) : ''}</div><div class="panel-deck" id="panel-deck">${panels[mode].map(panelHtml).join('')}</div><div class="workspace-bottom"><span class="status-dot"></span>${t('methodHelp')}</div></section></div>${learning()}`;
-  app.innerHTML = `<header class="topbar"><a class="brand" href="./"><img src="./icon.svg" width="38" height="38" alt=""><span>${t('brand')}<small>${t('subtitle')}</small></span></a><div class="topbar-right"><div class="language-switch" aria-label="Language / Хэл">${button('language', 'MN', lang === 'mn' ? 'selected' : '', 'data-lang="mn" aria-label="Монгол"')}${button('language', 'EN', lang === 'en' ? 'selected' : '', 'data-lang="en" aria-label="English"')}</div></div></header><main>${navigation()}${exportToolbar()}${body}</main><footer><span>${t('footer')}</span><a href="https://github.com/gantemur/quantum" target="_blank" rel="noreferrer">${t('footerSource')} ↗</a></footer>`;
+  app.innerHTML = `<header class="topbar"><a class="brand" href="./"><img src="./icon.svg" width="38" height="38" alt=""><span>${t('brand')}<small>${t('subtitle')}</small></span></a><div class="topbar-right"><div class="language-switch" aria-label="Language / Хэл">${button('language', 'MN', lang === 'mn' ? 'selected' : '', 'data-lang="mn" aria-label="Монгол"')}${button('language', 'EN', lang === 'en' ? 'selected' : '', 'data-lang="en" aria-label="English"')}</div></div></header><main>${navigation()}<div class="session-bar"><strong id="current-summary">${esc(summaryText())}</strong>${workspaceFiles()}</div>${body}</main><footer><span>${t('footer')}</span><a href="https://github.com/gantemur/quantum" target="_blank" rel="noreferrer">${t('footerSource')} ↗</a></footer>`;
+  for (const d of app.querySelectorAll<HTMLDetailsElement>('.hash-detail')) {
+    d.open = system === 'box' ? boxSectionOpen(d.id) : system === 'oscillator' ? oscillatorSectionOpen(d.id) : openSections.has(d.id);
+  }
   renderedContext = context;
   if (activeId) (document.getElementById(activeId) ?? document.querySelector<HTMLElement>('.panel .tool-select'))?.focus({ preventScroll: true });
 }
@@ -277,7 +398,7 @@ function setCoordinate(index: number): void {
   if (slider) slider.value = String(i);
   const label = document.querySelector('#coordinate-output');
   if (label) label.textContent = mode === 'time' ? `t = ${fmt(timePoint(lab.time, i).t, 2)}` : `λ = ${fmt(lab.family.points[i].lambda, 2)}`;
-  updatePanels();
+  updatePanels(); refreshSummary();
   const status = document.querySelector('#result-status'); if (status) status.outerHTML = resultStatus();
 }
 
@@ -291,7 +412,7 @@ function exportCurrent(kind: string): void {
   saveSession();
   const experiment = system === 'qubit' ? mode : system === 'box' ? getBoxMode() : getOscillatorMode();
   const name = `quantum-${system}-${experiment}`;
-  const provenance = { version: source?.version ?? '0.3.0', sourceRevision: source?.revision ?? null, numericalSourceHashes: source?.sourceFiles ?? null };
+  const provenance = { ...buildInfo(), ...(restoredSource ? { restoredFrom: restoredSource } : {}) };
   if (kind === 'export-setup') {
     const setup = { kind: 'quantum-lab-setup', schemaVersion: 1, scope: 'active experiment; setup record, not full session restoration', system, experiment, provenance, setup: system === 'box' ? boxExportSetup() : system === 'oscillator' ? oscillatorExportSetup() : { prepared: lab.prepared, current: lab.current, draft, initialStateOrigin: sessions[mode].origin, transferSource: sessions[mode].transfer, seed: lab.seed, actualResult: mode === 'time' ? { id: lab.time.id, initial: lab.time.initial, h: lab.time.h, end: lab.time.end, method: lab.time.method } : mode === 'family' ? { id: lab.family.id, delta: lab.family.delta } : { operationCount: lab.operationCount }, cursor: mode === 'time' ? { index: timeIndex, t: timePoint(lab.time, timeIndex).t } : mode === 'family' ? { index: familyIndex, lambda: lab.family.points[familyIndex].lambda, branch } : null, panels: panels[mode].map(p => ({ id: p.id, tool: p.tool, basis: p.basis, gamma: p.gamma, collapsed: p.collapsed, pinned: p.pinned ? { label: bindingLabel(p.pinned), state: p.pinned.r, mode: p.pinned.mode, result: p.pinned.mode === 'time' ? { id: p.pinned.time.id, initial: p.pinned.time.initial, h: p.pinned.time.h, end: p.pinned.time.end, method: p.pinned.time.method, t: timePoint(p.pinned.time, p.pinned.timeIndex).t } : p.pinned.mode === 'family' ? { id: p.pinned.family.id, delta: p.pinned.family.delta, lambda: p.pinned.family.points[p.pinned.familyIndex].lambda, branch: p.pinned.branch } : { operations: p.pinned.operations, batch: p.pinned.batch } } : null })) } };
     downloadText(`${name}-setup.json`, JSON.stringify(setup, null, 2) + '\n', 'application/json');
@@ -313,10 +434,13 @@ function exportCurrent(kind: string): void {
   }
 }
 
+// Any newer interaction supersedes an in-flight import, even a cancelled picker.
+for (const name of ['input','click','change','cancel']) app.addEventListener(name, () => { readGeneration++; }, true);
 app.addEventListener('click', event => {
   const target = (event.target as Element).closest<HTMLButtonElement>('button[data-action]');
   if (!target || target.disabled) return;
   const action = target.dataset.action, id = Number(target.dataset.id);
+  if (action?.startsWith('workspace-')) { workspaceAction(action); return; }
   if (action?.startsWith('export-')) { exportCurrent(action); return; }
   if (system === 'box' && action !== 'language') { captureBoxDetails(app); if (handleBoxClick(target)) render(false); return; }
   if (system === 'oscillator' && action !== 'language') { captureOscillatorDetails(app); if (handleOscillatorClick(target)) render(false); return; }
@@ -381,9 +505,11 @@ app.addEventListener('click', event => {
 
 app.addEventListener('input', event => {
   const input = event.target as HTMLInputElement;
-  if (system === 'box') { handleBoxInput(input); refreshBoxInputs(app, input, input.id === 'box-time' || input.id === 'box-time-value'); return; }
+  if (input.id === 'workspace-import') return;
+  if (system === 'box') { handleBoxInput(input); refreshBoxInputs(app, input, input.id === 'box-time' || input.id === 'box-time-value'); refreshSummary(); return; }
   if (system === 'oscillator') {
     if (handleOscillatorInput(input) && input.dataset.oscCoordinate) {
+      refreshSummary();
       // Keep the active range control mounted during pointer dragging.
       const output = document.querySelector<HTMLOutputElement>(`label[for="${input.id}"] output`);
       if (output) output.textContent = input.dataset.oscCoordinate === 'time'
@@ -409,6 +535,7 @@ app.addEventListener('input', event => {
 });
 app.addEventListener('change', event => {
   const input = event.target as HTMLInputElement | HTMLSelectElement;
+  if (input.id === 'workspace-import') { void importFile(input as HTMLInputElement); return; }
   if (input.id === 'system-select') { selectSystem(input.value as System); render(); return; }
   if (input.id === 'experiment-select') { if (system === 'qubit') selectMode(input.value as Mode); else if (system === 'box') { captureBoxDetails(app); selectBoxExperiment(input.value as BoxMode); } else { captureOscillatorDetails(app); selectOscillatorExperiment(input.value as OscillatorMode); } render(); return; }
   if (system === 'box') {
@@ -419,7 +546,7 @@ app.addEventListener('change', event => {
     return;
   }
   if (system === 'oscillator') {
-    if (input.dataset.oscCoordinate && handleOscillatorChange(input)) render(false);
+    if (input.dataset.oscCoordinate && handleOscillatorChange(input)) render();
     return;
   }
   if (input.dataset.panelBasis) { const p = panels[mode].find(p => p.id === Number(input.dataset.panelBasis)); if (p) p.basis = input.value as Axis; render(); }

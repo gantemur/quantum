@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Open `http://127.0.0.1:4173`. The application makes no external runtime requests. The English option is in the header. Language preference and, when explicitly saved, an oscillator workspace are stored locally in the browser.
+Open `http://127.0.0.1:4173`. The application makes no external runtime requests. The English option is in the header. Language preference is stored locally when browser storage is available. Saving or restoring experiments is always explicit.
 
 `npm run build` produces a self-contained static site in `dist/`. It uses Node's TypeScript stripping, native browser modules, SVG, and CSS. There is no application framework or numerical runtime dependency. Serve the generated directory over HTTP; do not open the HTML using a `file:` URL.
 
@@ -33,9 +33,13 @@ The **System** selector chooses the model; **Experiment** chooses an investigati
 
 Panels have independent representation settings and can be added, removed, collapsed, featured, duplicated, or pinned to a result. Viewing and layout changes do not perform measurements or consume random draws. The learning area below the workspace contains mathematics, actual source excerpts, contextual exercises, hints, and bounded projects in Mongolian and English.
 
-**Setup JSON**, **Data CSV**, and **Figure SVG** export the active experiment. Qubit and box JSON are versioned setup records, not restorable sessions; oscillator JSON includes its bounded session data, but importing that JSON file is not yet implemented. The oscillator provides explicit **Save in browser / Restore saved workspace** controls in its method experiment. CSV contains the current applied result, with inputs, coordinate meaning, units, and source provenance in comment lines. SVG exports the first expanded panel that contains a graph, including a pinned reference when that panel is pinned; its metadata records the actual binding and numerical-source revision. Collapsed and nongraph panels are skipped.
+### Save and resume
 
-The current release covers qubits, the infinite 1D box, and the oscillator. Q3 adds the computational-history result shape and oscillator-only browser save/restore; unified save/import/restore for every system, adaptive oscillator panels, and advanced numerical methods remain future enhancements. Switching experiments preserves active work during a page session.
+Open **Workspace & files** in any experiment. **Save in browser** stores a single workspace on this device and origin. **Restore from browser** reads that slot. For a portable copy use **Download workspace JSON**, then **Import workspace JSON** in a fresh browser. Both routes use `quantum-lab-workspace` version 1. A restore replaces all seven experiments after validation and confirmation. It opens paused, retaining the local language. Nothing loads automatically. Files work with storage disabled. The file limit is 32 MiB. Browser quotas may be smaller, especially with long pinned histories. A failed save leaves the old slot intact.
+
+A workspace keeps the selected experiments, editable drafts, applied inputs, transfers, current states, last 12 individual operations per measurement experiment, latest independent batches, random streams, results, cursors, panel bindings, controls and learning disclosures. Only the history retained by the lab is included. Pins contain independent snapshots. Saved source information stays separate from the running build and its code excerpts. A workspace is a record of results, not a verification of their authorship. Focus, scrolling, temporary notices, file-picker state and incomplete keystrokes that a browser number field exposes as blank are transient. Advanced controls, diagnostic tables and code start closed.
+
+**Setup JSON**, **Data CSV** and **Figure SVG** apply to the active experiment. Setup records cannot restore a whole lab. CSV contains the current applied result with provenance in comment lines. SVG exports the first expanded graph with its actual binding, including a pinned reference. Under oscillator methods, **Oscillator only · v1** still uses its own browser slot and replaces only those two experiments. The oscillator retains its fixed panels.
 
 ## Scientific conventions
 
@@ -66,6 +70,7 @@ The numerical tests include hand-checkable spin states and matrix elements, inde
 | `src/oscillator.ts` | Coherent-state expansions, full operator moments, Rayleigh–Ritz, and variational iteration |
 | `src/oscillator-ui.ts` | Oscillator experiment controls, plots, learning area, bounded browser persistence |
 | `src/box-ui.ts` | Box experiment workspaces, explicit operations, retained results, panels, and exercises |
+| `src/workspace.ts` | Bounded workspace format and detached validation |
 | `src/exports.ts` | CSV formatting and portable SVG/download assembly |
 | `src/lab.ts` | Explicit operations and immutable-by-convention result records |
 | `src/plots.ts` | Static SVG renderers |

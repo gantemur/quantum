@@ -17,6 +17,7 @@ async function open(page: Page, id: string) {
 }
 async function download(page: Page, name: string): Promise<string> {
   const pending = page.waitForEvent('download');
+  await open(page, 'workspace-files');
   await action(page, name).click();
   const item = await pending;
   return readFile((await item.path())!, 'utf8');

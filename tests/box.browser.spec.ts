@@ -68,6 +68,7 @@ async function prepare(page: Page, preset: string, modes = 2): Promise<void> {
 
 async function download(page: Page, name: string): Promise<string> {
   const pending = page.waitForEvent('download');
+  await reveal(action(page, name));
   await action(page, name).click();
   const file = await pending;
   const path = await file.path();

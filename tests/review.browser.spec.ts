@@ -77,6 +77,7 @@ test('Mongolian first, useful static panels, bottom learning, and a bounded view
 test('view, language, draft, panel, and exercise disclosures preserve science and RNG', async ({ page }) => {
   const before = await state(page);
   await open(page, 'prepare-section');
+  await open(page, 'state-options');
   await range(page, '#phi', 67);
   expect((await state(page)).lab).toEqual(before.lab);
   await english(page);
@@ -165,6 +166,7 @@ test('global phase is a display choice and mixtures never acquire a unique ket',
   expect((await state(page)).lab).toEqual(before.lab);
   expect(await panel(page, probabilityId).locator('.probability-item strong').allTextContents()).toEqual(probabilities);
   expect(await panel(page, amplitudeId).locator('.amplitude-row code').allTextContents()).not.toEqual(amplitudes);
+  await open(page, 'state-options');
   await range(page, '#length', 0);
   expect((await state(page)).lab).toEqual(before.lab);
   await action(page, 'prepare').click();
