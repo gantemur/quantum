@@ -216,6 +216,11 @@ export function captureBoxDetails(app: HTMLElement): void {
   for (const element of app.querySelectorAll<HTMLDetailsElement>('details[id^="box-"]')) element.open ? opened[mode].add(element.id) : opened[mode].delete(element.id);
 }
 export function renderBox(lang: Language, code: (id: string, title: string) => string): string {
+  // The previous DOM may still contain a table when its panel changes tool or is removed.
+  for (const name of opened[mode]) {
+    if (name.startsWith('box-table-') && !panels[mode].some(p => p.tool === 'coefficients' && name === `box-table-${p.id}`))
+      opened[mode].delete(name);
+  }
   language = lang;
   const kinds: DataKind[] = mode === 'time' ? ['history', 'position', 'coefficients'] : ['coefficients', 'position', 'batch'];
   const names: Record<DataKind, string> = { coefficients: L('Коэффициент ба энергийн хүснэгт', 'Coefficients and energies'), position: L('Сонгосон төлөвийн орон зайн хүснэгт', 'Selected spatial state'), history: L('Хадгалсан хугацааны хүснэгт', 'Retained time history'), batch: L('Багц хэмжилтийн хүснэгт', 'Independent-copy batch') };

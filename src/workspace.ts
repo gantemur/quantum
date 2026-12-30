@@ -3,7 +3,7 @@ import type { captureQubit } from './main.ts';
 import type { captureBox } from './box-ui.ts';
 import type { captureOscillator, OscillatorWorkspace } from './oscillator-ui.ts';
 import type { BatchRun, FamilyRun, TimeRun, Operation } from './lab.ts';
-import { axisVector, evolveBloch, evolveSpectral, norm, probabilities, protocolDistribution, rotate, spectrum, type Complex, type Vec3 } from './quantum.ts';
+import { axisVector, evolveBloch, evolveSpectral, nextRandom, norm, probabilities, protocolDistribution, rotate, spectrum, type Complex, type Vec3 } from './quantum.ts';
 import { boxEnergy, boxEvolve, boxMoments, type BoxParameters, type BoxTimeRun } from './box.ts';
 import { anharmonicHamiltonian, oscillatorEvolve, oscillatorMoments, gaussianEnergy, gaussianGradient, type AnharmonicRun } from './oscillator.ts';
 
@@ -41,16 +41,16 @@ function integer(x: unknown, min = 1, max = Number.MAX_SAFE_INTEGER - 1): assert
   number(x, min, max); check(Number.isInteger(x));
 }
 function seed(x: unknown) { integer(x, 0, 0xffffffff); }
-function transition(start: number, end: number, count: number) {
-  seed(start); seed(end);
-  // Mulberry32 advances by this constant even for a certain outcome.
-  check(end === ((start + count * 0x6d2b79f5) >>> 0));
+// Check each record independently: the user can reset either stream between records.
+function recordedDraw(before: number, after: number, draw: unknown): asserts draw is number {
+  const step = nextRandom(before);
+  check(after === step.seed && draw === step.value);
 }
 function text(x: unknown) { check(typeof x === 'string' && x.length <= 256); }
 function draft(x: object, names: string) { object(x, names); Object.values(x).forEach(text); }
-function sections(names: string[], allowed: string) {
+function sections(names: string[], allowed: string, tables: string[] = []) {
   list(names, 0, 32); check(new Set(names).size === names.length);
-  for (const name of names) one(name, allowed);
+  for (const name of names) if (!tables.includes(name)) one(name, allowed);
 }
 function near(x: unknown, y: number, tolerance = 2e-10) {
   number(x); check(Number.isFinite(y) && Math.abs(x - y) <= tolerance * Math.max(1, Math.abs(y)));
@@ -102,13 +102,28 @@ function batchRun(b: BatchRun | null, limit: number) {
   const s = b.sample;
   object(s, 'trials axes distribution initialSeed seed finalPlus finalMinus');
   integer(s.trials, 1, 2000); list(s.axes, 1, 3); s.axes.forEach(a => one(a, 'x y z'));
-  one(s.axes.join(''), 'x y z zz zxz'); transition(s.initialSeed, s.seed, s.trials * s.axes.length);
+  one(s.axes.join(''), 'x y z zz zxz');
   const law = protocolDistribution(b.initial, s.axes);
   list(s.distribution, law.length);
+  // Tally only the paths implied by the saved inputs. No live stream or result is updated.
+  const counts = new Map(law.map(p => [p.path, 0]));
+  let cursor = s.initialSeed;
+  for (let trial = 0; trial < s.trials; trial++) {
+    let state = b.initial, path = '';
+    for (const axis of s.axes) {
+      const step = nextRandom(cursor), direction = axisVector(axis);
+      cursor = step.seed;
+      const positive = step.value < probabilities(state, direction).plus;
+      path += positive ? '+' : '-';
+      state = positive ? direction : [-direction[0], -direction[1], -direction[2]];
+    }
+    counts.set(path, counts.get(path)! + 1);
+  }
+  check(cursor === s.seed);
   let plus = 0, minus = 0;
   s.distribution.forEach((p, i) => {
     integer(p.count, 0, s.trials); equal(p, { ...law[i], count: p.count });
-    check(p.probability > 0 || !p.count);
+    check(p.count === counts.get(p.path));
     if (p.path.endsWith('+')) plus += p.count; else minus += p.count;
   });
   check(plus === s.finalPlus && minus === s.finalMinus && plus + minus === s.trials);
@@ -120,7 +135,7 @@ function operations(events: readonly Operation[], count: number) {
     check(e.index === count - events.length + i + 1);
     vector(e.before); vector(e.state);
     if (i) equal(e.before, events[i - 1].state);
-    transition(e.seedBefore, e.seedAfter, e.kind === 'measure' ? 1 : 0);
+    if (e.kind !== 'measure') { seed(e.seedBefore); check(e.seedAfter === e.seedBefore); }
     if (e.kind === 'prepare') return object(e, common);
     one(e.axis, 'x y z');
     const axis = axisVector(e.axis!);
@@ -129,7 +144,7 @@ function operations(events: readonly Operation[], count: number) {
       equal(e.state, rotate(e.before, axis, e.angle * Math.PI / 180));
     } else {
       object(e, common + ' draw axis outcome probability'); check(e.kind === 'measure');
-      number(e.draw, 0, 1); check(e.draw < 1);
+      recordedDraw(e.seedBefore, e.seedAfter, e.draw);
       const p = probabilities(e.before, axis);
       check(e.outcome === (e.draw < p.plus ? 1 : -1));
       near(e.probability, e.outcome === 1 ? p.plus : p.minus);
@@ -237,6 +252,15 @@ function boxRun(r: BoxTimeRun, limit: number) {
     number(p.moments.varianceX, 0); number(p.moments.leftProbability, 0, 1);
   });
 }
+function energyIndex(weights: number[], total: number, draw: number) {
+  let cumulative = 0, last = 0;
+  for (const [i, weight] of weights.entries()) {
+    if (weight > 0) last = i;
+    cumulative += weight;
+    if (draw * total < cumulative) return i;
+  }
+  return last; // Same boundary roundoff fallback as the energy measurement.
+}
 function energyRecords(events: BoxBinding['events'], batch: BoxBinding['batch'], revision: number, next: number) {
   list(events, 0, 12);
   events.forEach((e, i) => {
@@ -244,13 +268,12 @@ function energyRecords(events: BoxBinding['events'], batch: BoxBinding['batch'],
     integer(e.index, 1, revision - 1); integer(e.inputRevision, e.index, revision - 1);
     if (i) check(e.index === events[i - 1].index + 1 && e.inputRevision > events[i - 1].inputRevision);
     params(e.params); coefficients(e.before); coefficients(e.state);
-    integer(e.n, 1, e.before.length); transition(e.seedBefore, e.seedAfter, 1);
-    number(e.draw, 0, 1); check(e.draw < 1);
+    integer(e.n, 1, e.before.length);
+    recordedDraw(e.seedBefore, e.seedAfter, e.draw);
     const weights = e.before.map(z => z.re ** 2 + z.im ** 2);
     const total = weights.reduce((a, b) => a + b, 0);
-    const start = weights.slice(0, e.n - 1).reduce((a, b) => a + b, 0);
+    check(e.n === energyIndex(weights, total, e.draw) + 1);
     const w = weights[e.n - 1];
-    check(w > 0 && start <= e.draw * total && e.draw * total < start + w);
     near(e.energy, boxEnergy(e.n, e.params)); near(e.probability, w / total);
     equal(e.state, e.before.map((z, j) => j === e.n - 1
       ? { re: z.re / Math.sqrt(w), im: z.im / Math.sqrt(w) } : { re: 0, im: 0 }));
@@ -258,12 +281,20 @@ function energyRecords(events: BoxBinding['events'], batch: BoxBinding['batch'],
   if (batch === null) return;
   object(batch, 'id inputRevision initial params trials counts probabilities energies seedBefore seedAfter');
   integer(batch.id, 2, next - 1); integer(batch.inputRevision, 1, revision); coefficients(batch.initial); params(batch.params);
-  integer(batch.trials, 1, 2000); transition(batch.seedBefore, batch.seedAfter, batch.trials);
+  integer(batch.trials, 1, 2000);
   list(batch.counts, batch.initial.length);
-  equal(batch.probabilities, batch.initial.map(z => z.re ** 2 + z.im ** 2));
+  const weights = batch.initial.map(z => z.re ** 2 + z.im ** 2);
+  equal(batch.probabilities, weights);
   equal(batch.energies, batch.initial.map((_, i) => boxEnergy(i + 1, batch.params)));
-  batch.counts.forEach((x, i) => { integer(x, 0, batch.trials); check(!x || batch.probabilities[i] > 0); });
-  check(batch.counts.reduce((a, b) => a + b, 0) === batch.trials);
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  const counts = weights.map(() => 0);
+  let cursor = batch.seedBefore;
+  for (let trial = 0; trial < batch.trials; trial++) {
+    const step = nextRandom(cursor);
+    cursor = step.seed;
+    counts[energyIndex(weights, total, step.value)]++;
+  }
+  check(cursor === batch.seedAfter && counts.every((count, i) => count === batch.counts[i]));
 }
 function box(b: Box) {
   object(b, 'mode nextPanel nextResult state time panels drafts dataKinds fragments trialDraft seedDraft opened');
@@ -305,7 +336,6 @@ function box(b: Box) {
     list(d.coeffs, 16); d.coeffs.forEach(c => draft(c, 're im'));
     one(b.dataKinds[mode], mode === 'time' ? 'history coefficients position' : s.batch ? 'batch coefficients position' : 'coefficients position');
     one(b.fragments[mode], 'box-wavefunction box-evolution box-energy-measurement');
-    sections(b.opened[mode], 'box-preparation-section box-coefficients box-energy-controls box-transfer-section box-time-controls box-exercises-section box-project-section box-math-section box-method-section box-glossary-section box-hint-E04 box-hint-E05 box-hash-wavefunction box-hash-evolution box-hash-energy-measurement');
     list(b.panels[mode], 1, 4);
     for (const p of b.panels[mode]) {
       object(p, 'id tool collapsed pinned wave coefficientView momentView yMax'); panelId(p, ids, b.nextPanel);
@@ -333,6 +363,8 @@ function box(b: Box) {
         equal(pin.coeffs, boxEvolve(pin.run.initial, pin.time, pin.params));
       }
     }
+    const tables = b.panels[mode].filter(p => p.tool === 'coefficients').map(p => `box-table-${p.id}`);
+    sections(b.opened[mode], 'box-preparation-section box-coefficients box-energy-controls box-transfer-section box-time-controls box-exercises-section box-project-section box-math-section box-method-section box-glossary-section box-hint-E04 box-hint-E05 box-hash-wavefunction box-hash-evolution box-hash-energy-measurement', tables);
   }
 }
 
@@ -392,17 +424,14 @@ export function decodeOscillator(value: unknown): OscillatorWorkspace {
     number(p.beta, 0.05, 20); check(p.iteration === i);
     equal(p, { iteration: i, beta: p.beta, energy: gaussianEnergy(p.beta, v.coupling), gradient: gaussianGradient(p.beta, v.coupling) });
     if (!i) return check(p.beta === v.beta0);
-    const prev = v.points[i - 1];
-    check(p.energy <= prev.energy + 1e-12);
-    // Check the recorded displacement against allowed step halvings without running a search.
-    if (p.beta !== prev.beta) {
-      let matches = false;
-      for (let n = 0; n < 12; n++) {
-        const target = Math.max(0.05, Math.min(20, prev.beta - prev.gradient * (v.step / 2 ** n)));
-        if (Math.abs(p.beta - target) <= 1e-12) matches = true;
-      }
-      check(matches);
+    // Validate one recorded transition, including the order of bounded backtracking.
+    const beta = v.points[i - 1].beta;
+    const energy = gaussianEnergy(beta, v.coupling), gradient = gaussianGradient(beta, v.coupling);
+    for (let n = 0; n < 12; n++) {
+      const candidate = Math.max(0.05, Math.min(20, beta - (v.step / 2 ** n) * gradient));
+      if (gaussianEnergy(candidate, v.coupling) <= energy) return check(p.beta === candidate);
     }
+    check(p.beta === beta); // All attempts exhausted.
   });
   return w;
 }

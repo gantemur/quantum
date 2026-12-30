@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Dialog } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
 const slot = 'quantum-lab-workspace-v1';
@@ -271,5 +271,163 @@ test('each remaining experiment opens with its primary action and result in view
       await expect(page.locator('[data-action="' + actionName + '"]')).toBeInViewport({ ratio: 1 });
       await expect(page.locator('.advanced[open], #osc-persistence[open], .lesson[open]')).toHaveCount(0);
     }
+  }
+});
+
+async function saveBoth(page: Page) {
+  await open(page, 'workspace-files');
+  if (await saved(page)) await confirm(page);
+  await action(page, 'workspace-save');
+  await expect(page.locator('#file-status')).toContainText('Saved');
+  const raw = await file(page);
+  expect(raw === await saved(page)).toBe(true);
+  return raw;
+}
+
+async function rejectChange(page: Page, raw: string, change: (w: any) => void) {
+  const invalid = JSON.parse(raw);
+  change(invalid);
+  await upload(page, JSON.stringify(invalid));
+  await expect(page.locator('#file-status')).toContainText('Invalid');
+  expect(await file(page) === raw).toBe(true);
+  expect(await saved(page) === raw).toBe(true);
+}
+
+test('workspace integrity of numerical tables across modes, tools and panel removal', async ({ page }) => {
+  test.setTimeout(60000);
+  await start(page, '/?system=box'); await page.click('[data-lang=en]');
+  await open(page, 'box-table-2');
+  await saveBoth(page);
+  await mode(page, 'time'); await open(page, 'box-table-6');
+  await saveBoth(page);
+  await system(page, 'qubit'); await action(page, 'measure');
+  const raw = await saveBoth(page);
+  await page.reload(); await expect(page.locator('pre code').first()).toBeAttached();
+  await confirm(page); await upload(page, raw);
+  await expect(page.locator('#file-status')).toContainText('Restored');
+  await rejectChange(page, raw, w => w.box.opened.state.push('box-table-6'));
+  await system(page, 'box');
+  await expect(page.locator('#box-table-6')).toHaveJSProperty('open', true);
+  await page.selectOption('#box-tool-6', 'density');
+  const switched = await saveBoth(page);
+  expect(JSON.parse(switched).box.opened.time).not.toContain('box-table-6');
+  await rejectChange(page, switched, w => w.box.opened.time.push('box-table-6'));
+  await page.selectOption('#box-tool-6', 'coefficients');
+  await expect(page.locator('#box-table-6')).toHaveJSProperty('open', false);
+  await mode(page, 'state');
+  await expect(page.locator('#box-table-2')).toHaveJSProperty('open', true);
+  await page.click('[data-action=box-remove-panel][data-box-id="2"]');
+  const removed = await saveBoth(page);
+  expect(JSON.parse(removed).box.opened.state).not.toContain('box-table-2');
+  await rejectChange(page, removed, w => w.box.opened.state.push('box-table-2'));
+});
+
+async function nextMeasurements(page: Page) {
+  await system(page, 'qubit'); await action(page, 'measure');
+  await system(page, 'box'); await open(page, 'box-energy-controls'); await action(page, 'box-measure');
+  return file(page);
+}
+
+async function checkHistories(page: Page, changes: ((w: any) => void)[]) {
+  const raw = await saveBoth(page);
+  const control = await nextMeasurements(page);
+  await confirm(page); await action(page, 'workspace-restore');
+  await expect(page.locator('#file-status')).toContainText('Restored');
+  let prompts = 0;
+  page.on('dialog', dialog => { prompts++; void dialog.dismiss(); });
+  for (const change of changes) await rejectChange(page, raw, change);
+  expect(prompts).toBe(0);
+  expect(await nextMeasurements(page) === control).toBe(true);
+}
+
+test('workspace integrity binds draws and outcomes to their own seed', async ({ page }) => {
+  await start(page); await page.click('[data-lang=en]'); await action(page, 'measure');
+  await system(page, 'box'); await open(page, 'box-energy-controls'); await action(page, 'box-measure');
+  await system(page, 'oscillator');
+  await checkHistories(page, [
+    w => w.qubit.sessions.state.lab.operations[0].draw = 0.25,
+    w => {
+      const lab = w.qubit.sessions.state.lab;
+      Object.assign(lab.operations[0], { draw: 0.75, outcome: -1, state: [0, 0, -1] });
+      lab.current = [0, 0, -1];
+    },
+    w => w.box.state.events[0].draw /= 2,
+  ]);
+});
+
+test('workspace integrity covers older pins, explicit resets and seeded batch counts', async ({ page }) => {
+  test.setTimeout(60000);
+  await start(page); await page.click('[data-lang=en]'); await open(page, 'sampling-section');
+  await action(page, 'sample'); await action(page, 'measure'); await action(page, 'pin-panel');
+  await page.fill('#seed', '37'); await action(page, 'seed'); await action(page, 'measure');
+  await system(page, 'box'); await open(page, 'box-energy-controls');
+  await action(page, 'box-sample'); await action(page, 'box-measure'); await action(page, 'box-pin-panel');
+  await page.fill('#box-seed', '19'); await action(page, 'box-reset-seed'); await action(page, 'box-measure');
+  await system(page, 'oscillator');
+  await checkHistories(page, [
+    w => w.qubit.panels.state[0].pinned.operations[0].draw /= 2,
+    w => w.box.panels.state[0].pinned.events[0].draw /= 2,
+    w => {
+      for (const b of [w.qubit.sessions.state.lab, w.qubit.panels.state[0].pinned]) {
+        const s = b.batch.sample;
+        s.distribution.find((p: any) => p.path === '+').count++;
+        s.distribution.find((p: any) => p.path === '-').count--;
+        s.finalPlus++; s.finalMinus--;
+      }
+    },
+    w => {
+      for (const b of [w.box.state, w.box.panels.state[0].pinned]) {
+        b.batch.counts[0]++; b.batch.counts[1]--;
+      }
+    },
+  ]);
+});
+
+function stall(v: any) {
+  v.points = v.points.map((_: unknown, iteration: number) => ({ ...v.points[0], iteration }));
+}
+
+test('workspace integrity requires the first acceptable optimizer transition', async ({ page }) => {
+  await start(page); await page.click('[data-lang=en]');
+  await system(page, 'oscillator'); await mode(page, 'methods'); await open(page, 'osc-advanced');
+  await page.fill('#osc-step', '0.4'); await action(page, 'osc-calculate-methods');
+  await system(page, 'qubit');
+  await checkHistories(page, [
+    w => stall(w.oscillator.session.variational),
+    w => w.oscillator.session.variational.step = 0.8,
+  ]);
+});
+
+test('workspace integrity rejects a stalled scoped v1 and accepts convergence and clipping', async ({ page }) => {
+  test.setTimeout(60000);
+  const key = 'quantum-oscillator-workspace-v1';
+  await start(page); await page.click('[data-lang=en]'); await system(page, 'oscillator');
+  await mode(page, 'methods'); await open(page, 'osc-persistence');
+  const raw = await saveBoth(page);
+  const control = await nextMeasurements(page);
+  await confirm(page); await action(page, 'workspace-restore');
+  await expect(page.locator('#file-status')).toContainText('Restored');
+  const v1 = JSON.parse(raw).oscillator.session;
+  stall(v1.variational);
+  await page.evaluate(([k, data]) => localStorage.setItem(k, data), [key, JSON.stringify(v1)]);
+  let prompted = false;
+  const unexpected = (dialog: Dialog) => { prompted = true; void dialog.dismiss(); };
+  page.on('dialog', unexpected);
+  await action(page, 'osc-restore-workspace');
+  page.off('dialog', unexpected);
+  expect(prompted).toBe(false);
+  await expect(page.locator('#osc-notice')).toContainText('Check the inputs');
+  expect(await file(page) === raw).toBe(true);
+  expect(await saved(page) === raw).toBe(true);
+  expect(await page.evaluate(k => localStorage.getItem(k), key) === JSON.stringify(v1)).toBe(true);
+  expect(await nextMeasurements(page) === control).toBe(true);
+  await system(page, 'oscillator'); await open(page, 'osc-advanced');
+  for (const [coupling, beta, next] of [[0, 1, 1], [2, 0.05, 20], [0.2, 0.5, 3.65]]) {
+    await page.fill('#osc-coupling', String(coupling)); await page.fill('#osc-beta0', String(beta));
+    await page.fill('#osc-step', '2'); await action(page, 'osc-calculate-methods');
+    await confirm(page); await action(page, 'osc-save-workspace');
+    await confirm(page); await action(page, 'osc-restore-workspace');
+    await expect(page.locator('#osc-notice')).toContainText('Restored');
+    expect(JSON.parse(await file(page)).oscillator.session.variational.points[1].beta).toBeCloseTo(next, 14);
   }
 });
