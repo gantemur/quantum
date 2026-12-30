@@ -61,7 +61,7 @@ test('oscillator CSV export labels the active coordinate correctly', async ({ pa
 test('oscillator participates in System navigation and retains its experiment selection', async ({ page }) => {
   await page.goto('/');
   await page.locator('[data-lang="en"]').click();
-  await expect(page.locator('#system-select option')).toHaveCount(3);
+  await expect(page.locator('#system-select option')).toHaveCount(4);
   await page.locator('#system-select').selectOption('oscillator');
   await expect(page.locator('h1')).toContainText('Coherent');
   await page.locator('#experiment-select').selectOption('methods');

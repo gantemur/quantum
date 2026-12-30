@@ -544,3 +544,38 @@ footer a:hover { text-decoration: underline; }
   .file-actions > * { flex: 1 1 100%; }
   .file-actions input { max-width: 100%; }
 }
+
+/* Stationary scattering */
+#sc-layout .controls { display: block; }
+.sc-fields { display: grid; gap: 10px; }
+.sc-fields label { display: grid; gap: 3px; min-width: 0; font-size: 13px; font-weight: 600; }
+.sc-fields :is(input,select,button), #sc-layout .tool-select, #sc-add { min-height: 44px; font-size: 14px; }
+#sc-slider { margin-top: -10px; }
+#sc-E { font-size: 13px; }
+#sc-layout small { color: #506565; font-size: 12px; }
+.sc-fields .advanced { margin: 0; }
+.sc-pair { display: flex; gap: 12px; }
+.sc-pair > label { flex: 1; }
+#sc-warning:empty { display: none; }
+#sc-layout [role=alert] { color: #923e14; font-weight: 600; }
+#sc-workspace, #sc-results { min-width: 0; overflow-wrap: anywhere; }
+#sc-results .panel-deck { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#sc-results .panel:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+#sc-results .panel-actions button { width: 44px; height: 44px; font-size: 18px; color: var(--teal-dark); }
+#sc-results .panel-actions button:disabled { color: #a7b5b4; }
+#sc-results .panel-actions button:hover:not(:disabled) { background: var(--teal-light); border-radius: 6px; }
+#sc-results .panel-body { padding: 8px 12px 14px; }
+#sc-results .scientific-chart { max-height: 320px; }
+.sc-result { font-size: 13px; font-variant-numeric: tabular-nums; line-height: 1.8; }
+.sc-result strong { font-size: 16px; }
+#sc-flux table { width: 100%; text-align: left; max-width: 440px; }
+#sc-flux td { text-align: right; }
+#sc-add { margin-top: 12px; }
+#sc-layout .lesson { margin-bottom: 10px; }
+#sc-layout .lesson > :not(summary) { margin: 16px; overflow-wrap: anywhere; }
+#sc-layout .lesson > summary { justify-content: space-between; }
+#sc-layout .lesson pre { overflow: auto; padding: 14px; background: var(--background); }
+@media (max-width: 700px) {
+  #sc-results .panel-deck { grid-template-columns: minmax(0,1fr); }
+  .sc-fields :is(input,select) { font-size: 16px; }
+}

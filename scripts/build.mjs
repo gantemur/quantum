@@ -20,7 +20,7 @@ await cp(path.join(root, 'src/style.css'), path.join(out, 'style.css'));
 
 const snippets = {};
 const sourceFiles = {};
-for (const sourceFile of ['src/quantum.ts', 'src/box.ts', 'src/oscillator.ts']) {
+for (const sourceFile of ['src/quantum.ts', 'src/box.ts', 'src/oscillator.ts', 'src/scattering.ts']) {
   const source = await readFile(path.join(root, sourceFile), 'utf8');
   const sourceHash = createHash('sha256').update(source).digest('hex');
   sourceFiles[sourceFile] = sourceHash;
@@ -34,7 +34,7 @@ for (const sourceFile of ['src/quantum.ts', 'src/box.ts', 'src/oscillator.ts']) 
     snippets[start[1]] = { code: lines.slice(i + 1, end).join('\n'), startLine: i + 2, endLine: end, sourceFile, sourceHash };
   }
 }
-for (const name of ['probabilities', 'spectral', 'rotate', 'spectrum', 'measure', 'box-wavefunction', 'box-evolution', 'box-energy-measurement', 'oscillator-coherent', 'oscillator-ritz', 'oscillator-variational']) {
+for (const name of ['probabilities', 'spectral', 'rotate', 'spectrum', 'measure', 'box-wavefunction', 'box-evolution', 'box-energy-measurement', 'oscillator-coherent', 'oscillator-ritz', 'oscillator-variational', 'scattering-flux']) {
   if (!snippets[name]) throw new Error(`Required source excerpt missing: ${name}`);
 }
 let revision = process.env.SOURCE_REVISION || '';

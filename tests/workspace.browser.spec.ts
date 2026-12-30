@@ -1,7 +1,7 @@
 import { test, expect, type Page, type Dialog } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-const slot = 'quantum-lab-workspace-v1';
+const slot = 'quantum-lab-workspace-v2';
 const errors = new WeakMap<Page, string[]>();
 function observe(page: Page) {
   const issues: string[] = [];

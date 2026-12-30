@@ -1,6 +1,6 @@
 # Quantum laboratory · Квантын лаборатори
 
-A Mongolian-first browser laboratory for quantum mechanics. Choose a physical system and an experiment: a qubit for preparation and measurement, a one-dimensional box for complex superpositions, and a harmonic oscillator for coherent-state dynamics and computational-method comparisons.
+A Mongolian-first browser laboratory for quantum mechanics. Choose a physical system and an experiment: a qubit for preparation and measurement, a one-dimensional box for superpositions, a harmonic oscillator for dynamics and method comparisons, or a 1D potential for stationary scattering.
 
 **Open the laboratory:** https://gantemur.github.io/quantum/
 
@@ -33,9 +33,15 @@ The **System** selector chooses the model; **Experiment** chooses an investigati
 
 Panels have independent representation settings and can be added, removed, collapsed, featured, duplicated, or pinned to a result. Viewing and layout changes do not perform measurements or consume random draws. The learning area below the workspace contains mathematics, actual source excerpts, contextual exercises, hints, and bounded projects in Mongolian and English.
 
+### Stationary scattering
+
+Open `?system=scattering` for left incidence on a barrier, attractive well or step. In reduced units ℏ = m = 1, V on the left is zero. The incoming wave has amplitude one. Reference r to x = 0 and t to the right interface (also zero for a step). Compare R = |r|² and T = Re(kR)|t|²/kL. The threshold wave is constant on the right and a closed channel decays. Both carry zero transmitted current. Spatial density is relative to the incoming wave.
+
+Calculate applies the potential and energy drafts. Inspect energy uses the applied potential. Scans cover E = 0.05–10 at 200, 399 or 797 points. The CSV also includes the selected energy if off-grid. A coarse scan can miss a resonance even when matching residuals are tiny. Matching uses scaled trigonometric or hyperbolic functions, including the linear limit at the layer threshold. Spatial samples only draw the solution. E10 compares flux with amplitude across different leads.
+
 ### Save and resume
 
-Open **Workspace & files** in any experiment. **Save in browser** stores a single workspace on this device and origin. **Restore from browser** reads that slot. For a portable copy use **Download workspace JSON**, then **Import workspace JSON** in a fresh browser. Both routes use `quantum-lab-workspace` version 1. A restore replaces all seven experiments after validation and confirmation. It opens paused, retaining the local language. Nothing loads automatically. Files work with storage disabled. The file limit is 32 MiB. Browser quotas may be smaller, especially with long pinned histories. A failed save leaves the old slot intact.
+Open **Workspace & files** in any experiment. **Save in browser** stores a single workspace on this device and origin. **Restore from browser** reads that slot. For a portable copy use **Download workspace JSON**, then **Import workspace JSON** in a fresh browser. Both routes use `quantum-lab-workspace` version 2. Version 1 files keep their seven experiments and gain the default scattering barrier. Browser saves use a separate v2 slot. Restore falls back to v1 when v2 is absent, and the older slot remains available separately. A restore replaces all eight experiments after validation and confirmation. It opens paused, retaining the local language. Nothing loads automatically. Files work with storage disabled. The file limit is 32 MiB. Browser quotas may be smaller, especially with long pinned histories. A failed save leaves the old slot intact.
 
 A workspace keeps the selected experiments, editable drafts, applied inputs, transfers, current states, last 12 individual operations per measurement experiment, latest independent batches, random streams, results, cursors, panel bindings, controls and learning disclosures. Only the history retained by the lab is included. Pins contain independent snapshots. Saved source information stays separate from the running build and its code excerpts. A workspace is a record of results, not a verification of their authorship. Focus, scrolling, temporary notices, file-picker state and incomplete keystrokes that a browser number field exposes as blank are transient. Advanced controls, diagnostic tables and code start closed.
 
@@ -70,6 +76,7 @@ The numerical tests include hand-checkable spin states and matrix elements, inde
 | `src/oscillator.ts` | Coherent-state expansions, full operator moments, Rayleigh–Ritz, and variational iteration |
 | `src/oscillator-ui.ts` | Oscillator experiment controls, plots, learning area, bounded browser persistence |
 | `src/box-ui.ts` | Box experiment workspaces, explicit operations, retained results, panels, and exercises |
+| `src/scattering.ts` | Stationary matching, flux, interface residuals and field samples |
 | `src/workspace.ts` | Bounded workspace format and detached validation |
 | `src/exports.ts` | CSV formatting and portable SVG/download assembly |
 | `src/lab.ts` | Explicit operations and immutable-by-convention result records |
