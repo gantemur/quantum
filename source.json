@@ -1,6 +1,6 @@
 {
   "version": "0.3.0",
-  "revision": "8e3ab52cd8de8f8764847c6f1041d7c01631d339",
+  "revision": "bf51ed2bddd61e88786f880cd01bb7bc001ceb03",
   "sourceFile": "src/quantum.ts",
   "sourceHash": "afb8c0a4e0694a761de21fc544d5a880c59576c10db2c26480db127514fcb360",
   "sourceFiles": {
@@ -8,7 +8,8 @@
     "src/box.ts": "dd86f98098f57e7c8709889adec62cdb9ed39483c1fd419dcc43e885b7b125fa",
     "src/oscillator.ts": "7538c443dd7e56578018d8b431aa4043dc86ae4e62239ba1a54cd01cf4a41085",
     "src/scattering.ts": "85eb6bf464833b0cf0b56a1cfc9372cad0151ae52629cbf27036687eff7dff56",
-    "src/finite-well.ts": "abc7520d4cfd8734b41dc3d0755378c2a5c1399b0037ec1eb40dbf91d44752e4"
+    "src/finite-well.ts": "abc7520d4cfd8734b41dc3d0755378c2a5c1399b0037ec1eb40dbf91d44752e4",
+    "src/double-well.ts": "4872bcc1045a0c5fb95a1570896eb8f292d27ae38fdd95c7e663d54da3842ee6"
   },
   "snippets": {
     "probabilities": {
@@ -101,6 +102,13 @@
       "endLine": 19,
       "sourceFile": "src/finite-well.ts",
       "sourceHash": "abc7520d4cfd8734b41dc3d0755378c2a5c1399b0037ec1eb40dbf91d44752e4"
+    },
+    "double-match": {
+      "code": "function propagate(q: number, h: number, decay: number, parity: Parity) {\n  const k = Math.sqrt((q - decay) * (q + decay));\n  const u = decay * h;\n  const odd = parity === 'odd';\n  const inner = odd ? h * sinhc(u) : Math.cosh(u);\n  const slope = odd ? Math.cosh(u) : decay * Math.sinh(u);\n  const edge = inner * Math.cos(k) + slope * sinc(k);\n  const derivative = slope * Math.cos(k) - inner * k * Math.sin(k);\n  return { k, inner, slope, edge, derivative, residual: derivative + decay * edge };\n}",
+      "startLine": 13,
+      "endLine": 22,
+      "sourceFile": "src/double-well.ts",
+      "sourceHash": "4872bcc1045a0c5fb95a1570896eb8f292d27ae38fdd95c7e663d54da3842ee6"
     }
   }
 }
