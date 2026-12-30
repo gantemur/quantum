@@ -1,12 +1,13 @@
 {
   "version": "0.3.0",
-  "revision": "30394ea236ec0dab5bbf611650510a4d6e3d048e",
+  "revision": "5c1a5accab4764fed2a75734c47317cece284ab3",
   "sourceFile": "src/quantum.ts",
   "sourceHash": "afb8c0a4e0694a761de21fc544d5a880c59576c10db2c26480db127514fcb360",
   "sourceFiles": {
     "src/quantum.ts": "afb8c0a4e0694a761de21fc544d5a880c59576c10db2c26480db127514fcb360",
     "src/box.ts": "dd86f98098f57e7c8709889adec62cdb9ed39483c1fd419dcc43e885b7b125fa",
-    "src/oscillator.ts": "7538c443dd7e56578018d8b431aa4043dc86ae4e62239ba1a54cd01cf4a41085"
+    "src/oscillator.ts": "7538c443dd7e56578018d8b431aa4043dc86ae4e62239ba1a54cd01cf4a41085",
+    "src/scattering.ts": "85eb6bf464833b0cf0b56a1cfc9372cad0151ae52629cbf27036687eff7dff56"
   },
   "snippets": {
     "probabilities": {
@@ -85,6 +86,13 @@
       "endLine": 197,
       "sourceFile": "src/oscillator.ts",
       "sourceHash": "7538c443dd7e56578018d8b431aa4043dc86ae4e62239ba1a54cd01cf4a41085"
+    },
+    "scattering-flux": {
+      "code": "export function flux({ k, right, r, t }: ReturnType<typeof match>) {\n  const R = r.re ** 2 + r.im ** 2;\n  const amplitude2 = t.re ** 2 + t.im ** 2;\n  const T = right.re > 0 ? right.re / k * amplitude2 : 0;\n  return { R, T, amplitude2, residual: R + T - 1,\n    incoming: k, reflected: -k * R, transmitted: right.re * amplitude2 };\n}",
+      "startLine": 58,
+      "endLine": 64,
+      "sourceFile": "src/scattering.ts",
+      "sourceHash": "85eb6bf464833b0cf0b56a1cfc9372cad0151ae52629cbf27036687eff7dff56"
     }
   }
 }

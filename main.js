@@ -1,3 +1,4 @@
+import * as scattering from './scattering-ui.js';
 import { decode, encode, MAX_BYTES, SetupOnly, TooLarge,                                 } from './workspace.js';
 import { densityMatrix, spinor, probabilities, purity, norm, axisVector, dot,                                    } from './quantum.js';
 import { createLab, prepareState, reprepare, rotateState, measureState, runProtocol, calculateTime, calculateFamily,                                                                                             } from './lab.js';
@@ -13,9 +14,9 @@ import { dataCsv, downloadText, figureSvg,                 } from './exports.js'
                                                                                                                                                                                                              
                                                                                                                 
                                                                                                                                                                                                                                                                        
-                                             
+                                                            
 const requestedSystem = new URLSearchParams(location.search).get('system');
-let system         = requestedSystem === 'box' || requestedSystem === 'oscillator' ? requestedSystem : 'qubit';
+let system         = requestedSystem === 'scattering' || requestedSystem === 'box' || requestedSystem === 'oscillator' ? requestedSystem : 'qubit';
 
 let lab = createLab();
 let mode       = 'state';
@@ -48,6 +49,7 @@ const sessions                        = {
 let renderedContext = '';
 const words = (mn        , en        )         => lang === 'mn' ? mn : en;
 function captureDetails()       {
+  if (system === 'scattering') { scattering.capture(app); return; }
   if (system === 'box') { captureBoxDetails(app); return; }
   if (system === 'oscillator') { captureOscillatorDetails(app); return; }
   for (const d of app.querySelectorAll                    ('details[id]:not(#workspace-files)')) d.open ? openSections.add(d.id) : openSections.delete(d.id);
@@ -212,6 +214,7 @@ function learning()         {
   return `<section class="learning" id="learning"><div class="section-title"><div><span class="eyebrow">${t('qubit')} / ${experimentLabel()}</span><h2>${t('learning')}</h2><p>${t('learningIntro')}</p></div><span class="learning-mark" aria-hidden="true">ψ</span></div><div class="learning-grid"><div>${detail('math-section', content.mathTitle, `<div class="lesson-body">${content.mathHtml}</div>`, 'lesson')}${detail('method-section', content.methodTitle, `<div class="lesson-body">${content.methodHtml}${codeSection()}</div>`, 'lesson')}${detail('glossary-section', content.glossaryTitle, `<div class="lesson-body">${content.glossaryHtml}</div>`, 'lesson')}</div><div>${detail('exercises-section', content.exercisesTitle, `<div class="lesson-body exercises">${content.exercises.map(ex => `<article class="exercise" id="${ex.id}"><span class="exercise-id">${ex.id}</span><h4>${ex.title}</h4><p>${ex.question}</p><ol>${ex.steps.map(s => `<li>${s}</li>`).join('')}</ol>${button('exercise', t('loadPreset'), 'secondary', `data-preset="${ex.preset}"`)}${detail(`hint-${ex.id}`, t('hint'), `<p>${ex.hint}</p>`, 'hint')}<p class="exercise-check"><strong>${t('check')}.</strong> ${ex.check}</p></article>`).join('')}</div>`, 'lesson')}${detail('project-section', content.projectsTitle, `<div class="lesson-body"><h4>${content.project.title}</h4><p>${content.project.question}</p><ol>${content.project.steps.map(s => `<li>${s}</li>`).join('')}</ol><p class="exercise-check">${content.project.check}</p></div>`, 'lesson')}</div></div></section>`;
 }
 function experimentLabel()         {
+  if (system === 'scattering') return words('Стационар сарнил', 'Stationary scattering');
   if (system === 'box') return getBoxMode() === 'state' ? words('Төлөв бүтээх ба энерги хэмжих', 'State construction & energy measurement') : words('Хугацааны хувьсал', 'Time evolution');
   if (system === 'oscillator') return getOscillatorMode() === 'motion' ? words('Когерент төлөв ба хөдөлгөөн', 'Coherent state and motion') : words('Ангармоник ойролцооллын аргууд', 'Anharmonic approximation methods');
   return words({ state: 'Төлөв бэлтгэх ба хэмжих', time: 'Тогтмол H: хугацааны хувьсал', family: 'H(λ): параметрийн бүл', }[mode], { state: 'State preparation & measurement', time: 'Time evolution at fixed H', family: 'Hamiltonian parameter family' }[mode]);
@@ -224,16 +227,17 @@ function navigation()         {
   ] : system === 'box' ? [
     ['state', words('Төлөв бүтээх ба энерги хэмжих', 'State construction & energy measurement')],
     ['time', words('Хугацааны хувьсал', 'Time evolution')],
-  ] : [
+  ] : system === 'scattering' ? [['stationary', experimentLabel()]] : [
     ['motion', words('Когерент төлөв ба хөдөлгөөн', 'Coherent state and motion')],
     ['methods', words('Ангармоник ойролцооллын аргууд', 'Anharmonic approximation methods')],
   ];
-  const question = system === 'box' ? (getBoxMode() === 'state'
+  const question = system === 'scattering' ? words('Туссан урсгалын ямар хэсэг нь нэвтрэх вэ?', 'How much of the incident flux crosses the potential?')
+    : system === 'box' ? (getBoxMode() === 'state'
     ? words('Комплекс коэффициентүүд байрлалын нягт ба энергийн магадлалыг хэрхэн тодорхойлох вэ?', 'How do complex coefficients determine position density and energy probabilities?')
     : words('Тогтмол энергийн магадлалтай үед интерференц ба байрлалын дундаж хэрхэн өөрчлөгдөх вэ?', 'How do interference and mean position evolve while energy probabilities stay fixed?'))
     : system === 'oscillator' ? (getOscillatorMode() === 'motion' ? words('Когерент төлөвийн квант дундаж классик хөдөлгөөнтэй хэрхэн холбогдох вэ?', 'How does coherent-state quantum motion track the classical oscillator?') : words('Вариац ба Рэлей–Ритц нэг үндсэн төлөвийг хэр сайн ойролцоо болгох вэ?', 'How well do variational and Rayleigh–Ritz methods approximate the same ground state?'))
     : words({ state: 'Бэлтгэл, эргэлт, хэмжилт төлөв болон дараагийн үр дүнг хэрхэн өөрчлөх вэ?', time: 'Өгөгдсөн эхний төлөв тогтмол Гамильтонианы дор хэрхэн хувьсах вэ?', family: 'Гамильтониан өөрчлөгдөхөд энерги ба хувийн төлөвүүд хэрхэн өөрчлөгдөх вэ?' }[mode], { state: 'How do preparation, rotation, and measurement change the state and later outcomes?', time: 'How does a chosen initial state evolve under a fixed Hamiltonian?', family: 'How do energies and eigenstates change across a family of Hamiltonians?' }[mode]);
-  return `<section class="experiment-navigation" aria-label="${words('Систем ба туршилт', 'System and experiment')}"><div class="context-selectors"><label for="system-select"><span class="eyebrow">${words('Систем', 'System')}</span><select id="system-select">${option('qubit', words('Кубит · хоёр төлөвт систем', 'Qubit · two-level system'), system)}${option('box', words('Хязгааргүй 1D хайрцаг', 'Infinite 1D box'), system)}${option('oscillator', words('Гармоник осциллятор', 'Harmonic oscillator'), system)}</select></label><span class="context-arrow" aria-hidden="true">›</span><label for="experiment-select"><span class="eyebrow">${words('Туршилт', 'Experiment')}</span><select id="experiment-select">${experiments.map(([value, label]) => option(value, label, system === 'qubit' ? mode : system === 'box' ? getBoxMode() : getOscillatorMode())).join('')}</select></label><span class="unit-label">ℏ = 1</span></div><h1>${experimentLabel()}</h1><p class="experiment-question">${question}</p></section>`;
+  return `<section class="experiment-navigation" aria-label="${words('Систем ба туршилт', 'System and experiment')}"><div class="context-selectors"><label for="system-select"><span class="eyebrow">${words('Систем', 'System')}</span><select id="system-select">${option('qubit', words('Кубит · хоёр төлөвт систем', 'Qubit · two-level system'), system)}${option('box', words('Хязгааргүй 1D хайрцаг', 'Infinite 1D box'), system)}${option('oscillator', words('Гармоник осциллятор', 'Harmonic oscillator'), system)}${option('scattering', words('Нэг хэмжээст потенциал', '1D potential'), system)}</select></label><span class="context-arrow" aria-hidden="true">›</span><label for="experiment-select"><span class="eyebrow">${words('Туршилт', 'Experiment')}</span><select id="experiment-select">${experiments.map(([value, label]) => option(value, label, system === 'qubit' ? mode : system === 'box' ? getBoxMode() : system === 'scattering' ? 'stationary' : getOscillatorMode())).join('')}</select></label><span class="unit-label">ℏ = 1</span></div><h1>${experimentLabel()}</h1><p class="experiment-question">${question}</p></section>`;
 }
 function resultStatus()         {
   let dirty = false;
@@ -246,7 +250,7 @@ function resultStatus()         {
 function exportToolbar()         {
   return `<div class="export-toolbar" aria-label="${words('Экспорт', 'Export')}"><span>${words('Энэ туршилт', 'This experiment')}</span>${button('export-setup', words('Тохиргоо JSON', 'Setup JSON'), 'text-button')}${button('export-data', words('Өгөгдөл CSV', 'Data CSV'), 'text-button')}${button('export-figure', words('Зураг SVG', 'Figure SVG'), 'text-button')}<small>${words('JSON нь тохиргооны бүртгэл. CSV нь одоогийн үр дүн; SVG нь эхний нээлттэй график.', 'JSON records setup. CSV contains the current result; SVG contains the first expanded graph.')}</small></div>`;
 }
-const workspaceKey = 'quantum-lab-workspace-v1';
+const workspaceKey = 'quantum-lab-workspace-v2', oldKey = 'quantum-lab-workspace-v1';
 let restoredSource                    = null;
 let readGeneration = 0;
 
@@ -260,10 +264,10 @@ export function captureQubit() {
 }
 function serialize() {
   captureDetails(); saveSession();
-  return encode({ kind: 'quantum-lab-workspace', schemaVersion: 1, system,
+  return encode({ kind: 'quantum-lab-workspace', schemaVersion: 2, system, scattering: scattering.snapshot(),
     provenance: restoredSource ?? buildInfo(), qubit: captureQubit(), box: captureBox(), oscillator: captureOscillator() });
 }
-function installWorkspace(w           ) {
+function installWorkspace(w           , legacy         ) {
   const q = w.qubit;
   for (const key of ['state','time','family']         ) {
     const s = q.sessions[key];
@@ -272,7 +276,7 @@ function installWorkspace(w           ) {
   ({ mode, nextPanel, timeIndex, familyIndex, branch } = q);
   Object.assign(panels, q.panels);
   ({ lab, draft, openSections, codeFragment } = sessions[mode]);
-  installBox(w.box); installOscillator(w.oscillator);
+  installBox(w.box); installOscillator(w.oscillator); scattering.install(w.scattering, legacy);
   system = w.system; restoredSource = w.provenance; notice = null;
   render(false);
 }
@@ -281,12 +285,14 @@ function workspaceNotice(mn        , en        ) {
 }
 function restore(raw        ) {
   try {
-    const candidate = decode(raw);
-    const replace = words('Долоон туршилтын одоогийн төлөв, засвар, үр дүнг бүгдийг солих уу? Хэл хэвээр үлдэнэ.',
-      'Replace all seven experiments, including unsaved edits and results? Your language stays the same.');
-    if (!confirm(replace)) return;
-    installWorkspace(candidate);
-    workspaceNotice('Долоон туршилтыг сэргээв.', 'Restored all seven experiments, paused.');
+    const { candidate, legacy } = decode(raw);
+    const replace = words('Найман туршилтын одоогийн төлөв, засвар, үр дүнг бүгдийг солих уу? Хэл хэвээр үлдэнэ.',
+      'Replace all eight experiments, including unsaved edits and results? Your language stays the same.');
+    const migration = words('v1: Сарнилын туршилтыг анхны утгаар нэмнэ. Хуучин хадгалалт хэвээр үлдэнэ.',
+      'v1: Scattering starts with the default barrier. The original save stays intact.');
+    if (!confirm(legacy ? migration + '\n' + replace : replace)) return;
+    installWorkspace(candidate, legacy);
+    workspaceNotice('Найман туршилтыг сэргээв.', 'Restored all eight experiments, paused.');
   } catch (error) {
     if (error instanceof SetupOnly) workspaceNotice('Энэ файл зөвхөн тохиргоо агуулна. Ажлын орон зайн JSON сонгоно уу.',
       'This is a setup file. Choose a whole-workspace JSON file.');
@@ -308,8 +314,8 @@ async function importFile(input                  ) {
 }
 function workspaceAction(action        ) {
   try {
-    if (action === 'workspace-restore') {
-      const raw = localStorage.getItem(workspaceKey);
+    if (action === 'workspace-restore' || action === 'workspace-legacy') {
+      const raw = action === 'workspace-legacy' ? localStorage.getItem(oldKey) : localStorage.getItem(workspaceKey) ?? localStorage.getItem(oldKey);
       if (raw === null) return workspaceNotice('Хөтөчид хадгалсан зүйл алга.', 'No workspace saved in this browser.');
       return restore(raw);
     }
@@ -318,7 +324,7 @@ function workspaceAction(action        ) {
       downloadText('quantum-workspace.json', raw, 'application/json');
       return workspaceNotice('JSON файлыг татаж байна.', 'Downloading workspace JSON.');
     }
-    if (localStorage.getItem(workspaceKey) !== null && !confirm(words('Хөтөчид хадгалсан долоон туршилтыг солих уу?', 'Replace the browser save for all seven experiments?'))) return;
+    if (localStorage.getItem(workspaceKey) !== null && !confirm(words('Хөтөчид хадгалсан найман туршилтыг солих уу?', 'Replace the browser save for all eight experiments?'))) return;
     localStorage.setItem(workspaceKey, raw);
     workspaceNotice('Хөтөчид хадгаллаа.', 'Saved in this browser.');
   } catch (error) {
@@ -332,11 +338,12 @@ function workspaceFiles()         {
   const saved = restoredSource?.sourceRevision?.slice(0, 12);
   return `<details id="workspace-files" ${open ? 'open' : ''}>
     <summary>${words('Ажлын орон зай ба файл', 'Workspace & files')} <span aria-hidden="true">⌄</span></summary>
-    <p>${words('Долоон туршилтын засвар, үр дүн, түүх, самбарыг хамтад нь хадгална. Сэргээх эсвэл файл нээхэд бүгдийг сольж, түр зогсооно. Хязгаар 32 МиБ. Хөтчийн багтаамж бага байж болно.',
-      'Save all seven experiments with drafts, results, retained histories and panels. Restoring or importing replaces them all and opens paused. Limit 32 MiB. Browser storage may hold less.')}</p>
+    <p>${words('Найман туршилтын засвар, үр дүн, түүх, самбарыг хамтад нь хадгална. Сэргээх эсвэл файл нээхэд бүгдийг сольж, түр зогсооно. Хязгаар 32 МиБ. Хөтчийн багтаамж бага байж болно.',
+      'Save all eight experiments with drafts, results, retained histories and panels. Restoring or importing replaces them all and opens paused. Limit 32 MiB. Browser storage may hold less.')}</p>
     <div class="file-actions">
       ${button('workspace-save', words('Хөтөчид хадгалах', 'Save in browser'), 'secondary')}
       ${button('workspace-restore', words('Хөтчөөс сэргээх', 'Restore from browser'), 'secondary')}
+      ${button('workspace-legacy', words('Хуучин v1 хувилбарыг сэргээх', 'Restore older v1 save'), 'secondary')}
       ${button('workspace-download', words('JSON татах', 'Download workspace JSON'), 'secondary')}
       <label for="workspace-import">${words('JSON файлаас сэргээх', 'Import workspace JSON')}</label>
       <input id="workspace-import" type="file" accept=".json,application/json">
@@ -347,6 +354,7 @@ function workspaceFiles()         {
   </details>`;
 }
 function summaryText()         {
+  if (system === 'scattering') return scattering.summary();
   if (system === 'box') return boxSummary();
   if (system === 'oscillator') return oscillatorSummary();
   if (mode === 'family') {
@@ -364,15 +372,15 @@ function refreshSummary() {
 
 function render(capture = true)       {
   const activeId = (document.activeElement                      )?.id;
-  const context = `${system}:${system === 'qubit' ? mode : system === 'box' ? getBoxMode() : getOscillatorMode()}`;
+  const context = `${system}:${system === 'qubit' ? mode : system === 'box' ? getBoxMode() : system === 'scattering' ? 'stationary' : getOscillatorMode()}`;
   if (capture && renderedContext === context) captureDetails();
   t = translator(lang); document.documentElement.lang = lang;
-  document.querySelector                   ('.skip')?.setAttribute('href', system === 'box' ? '#box-workspace' : system === 'oscillator' ? '#osc-workspace' : '#workspace');
+  document.querySelector                   ('.skip')?.setAttribute('href', system === 'scattering' ? '#sc-workspace' : system === 'box' ? '#box-workspace' : system === 'oscillator' ? '#osc-workspace' : '#workspace');
   document.title = `${t('brand')} · ${experimentLabel()}`;
-  const body = system === 'box' ? renderBox(lang, sourceDisclosure) : system === 'oscillator' ? renderOscillator(lang, sourceDisclosure) : `<div class="lab-layout"><aside class="controls" aria-label="${t('experiment')}">${mode === 'state' ? stateControls() : mode === 'time' ? timeControls() : familyControls()}</aside><section class="workspace" id="workspace" tabindex="-1"><div class="workspace-top"><div><span class="eyebrow">${t('method')}</span><button id="method-link" class="method-link" data-action="show-method">${methodLabel()} <span aria-hidden="true">↗</span></button></div><div class="workspace-actions">${button('show-method', '&lt;/&gt;', 'code-button', `aria-label="${t('openMethod')}" title="${t('openMethod')}"`)}${button('add-panel', `+ ${t('addPanel')}`, 'secondary', panels[mode].length >= 4 ? `disabled title="${t('panelLimit')}"` : '')}</div></div>${resultStatus()}${coordinateControls()}<div id="notice" class="notice ${noticeIsError ? 'error' : ''}" role="status" aria-live="polite">${notice ? t(notice) : ''}</div><div class="panel-deck" id="panel-deck">${panels[mode].map(panelHtml).join('')}</div><div class="workspace-bottom"><span class="status-dot"></span>${t('methodHelp')}</div></section></div>${learning()}`;
+  const body = system === 'scattering' ? scattering.render(lang, sourceDisclosure) : system === 'box' ? renderBox(lang, sourceDisclosure) : system === 'oscillator' ? renderOscillator(lang, sourceDisclosure) : `<div class="lab-layout"><aside class="controls" aria-label="${t('experiment')}">${mode === 'state' ? stateControls() : mode === 'time' ? timeControls() : familyControls()}</aside><section class="workspace" id="workspace" tabindex="-1"><div class="workspace-top"><div><span class="eyebrow">${t('method')}</span><button id="method-link" class="method-link" data-action="show-method">${methodLabel()} <span aria-hidden="true">↗</span></button></div><div class="workspace-actions">${button('show-method', '&lt;/&gt;', 'code-button', `aria-label="${t('openMethod')}" title="${t('openMethod')}"`)}${button('add-panel', `+ ${t('addPanel')}`, 'secondary', panels[mode].length >= 4 ? `disabled title="${t('panelLimit')}"` : '')}</div></div>${resultStatus()}${coordinateControls()}<div id="notice" class="notice ${noticeIsError ? 'error' : ''}" role="status" aria-live="polite">${notice ? t(notice) : ''}</div><div class="panel-deck" id="panel-deck">${panels[mode].map(panelHtml).join('')}</div><div class="workspace-bottom"><span class="status-dot"></span>${t('methodHelp')}</div></section></div>${learning()}`;
   app.innerHTML = `<header class="topbar"><a class="brand" href="./"><img src="./icon.svg" width="38" height="38" alt=""><span>${t('brand')}<small>${t('subtitle')}</small></span></a><div class="topbar-right"><div class="language-switch" aria-label="Language / Хэл">${button('language', 'MN', lang === 'mn' ? 'selected' : '', 'data-lang="mn" aria-label="Монгол"')}${button('language', 'EN', lang === 'en' ? 'selected' : '', 'data-lang="en" aria-label="English"')}</div></div></header><main>${navigation()}<div class="session-bar"><strong id="current-summary">${esc(summaryText())}</strong>${workspaceFiles()}</div>${body}</main><footer><span>${t('footer')}</span><a href="https://github.com/gantemur/quantum" target="_blank" rel="noreferrer">${t('footerSource')} ↗</a></footer>`;
   for (const d of app.querySelectorAll                    ('.hash-detail')) {
-    d.open = system === 'box' ? boxSectionOpen(d.id) : system === 'oscillator' ? oscillatorSectionOpen(d.id) : openSections.has(d.id);
+    d.open = system === 'scattering' ? scattering.isOpen(d.id) : system === 'box' ? boxSectionOpen(d.id) : system === 'oscillator' ? oscillatorSectionOpen(d.id) : openSections.has(d.id);
   }
   renderedContext = context;
   if (activeId) (document.getElementById(activeId) ?? document.querySelector             ('.panel .tool-select'))?.focus({ preventScroll: true });
@@ -410,14 +418,14 @@ function qubitData(b          = binding())             {
 }
 function exportCurrent(kind        )       {
   saveSession();
-  const experiment = system === 'qubit' ? mode : system === 'box' ? getBoxMode() : getOscillatorMode();
+  const experiment = system === 'qubit' ? mode : system === 'box' ? getBoxMode() : system === 'scattering' ? 'stationary' : getOscillatorMode();
   const name = `quantum-${system}-${experiment}`;
   const provenance = { ...buildInfo(), ...(restoredSource ? { restoredFrom: restoredSource } : {}) };
   if (kind === 'export-setup') {
-    const setup = { kind: 'quantum-lab-setup', schemaVersion: 1, scope: 'active experiment; setup record, not full session restoration', system, experiment, provenance, setup: system === 'box' ? boxExportSetup() : system === 'oscillator' ? oscillatorExportSetup() : { prepared: lab.prepared, current: lab.current, draft, initialStateOrigin: sessions[mode].origin, transferSource: sessions[mode].transfer, seed: lab.seed, actualResult: mode === 'time' ? { id: lab.time.id, initial: lab.time.initial, h: lab.time.h, end: lab.time.end, method: lab.time.method } : mode === 'family' ? { id: lab.family.id, delta: lab.family.delta } : { operationCount: lab.operationCount }, cursor: mode === 'time' ? { index: timeIndex, t: timePoint(lab.time, timeIndex).t } : mode === 'family' ? { index: familyIndex, lambda: lab.family.points[familyIndex].lambda, branch } : null, panels: panels[mode].map(p => ({ id: p.id, tool: p.tool, basis: p.basis, gamma: p.gamma, collapsed: p.collapsed, pinned: p.pinned ? { label: bindingLabel(p.pinned), state: p.pinned.r, mode: p.pinned.mode, result: p.pinned.mode === 'time' ? { id: p.pinned.time.id, initial: p.pinned.time.initial, h: p.pinned.time.h, end: p.pinned.time.end, method: p.pinned.time.method, t: timePoint(p.pinned.time, p.pinned.timeIndex).t } : p.pinned.mode === 'family' ? { id: p.pinned.family.id, delta: p.pinned.family.delta, lambda: p.pinned.family.points[p.pinned.familyIndex].lambda, branch: p.pinned.branch } : { operations: p.pinned.operations, batch: p.pinned.batch } } : null })) } };
+    const setup = { kind: 'quantum-lab-setup', schemaVersion: 1, scope: 'active experiment; setup record, not full session restoration', system, experiment, provenance, setup: system === 'scattering' ? scattering.setup() : system === 'box' ? boxExportSetup() : system === 'oscillator' ? oscillatorExportSetup() : { prepared: lab.prepared, current: lab.current, draft, initialStateOrigin: sessions[mode].origin, transferSource: sessions[mode].transfer, seed: lab.seed, actualResult: mode === 'time' ? { id: lab.time.id, initial: lab.time.initial, h: lab.time.h, end: lab.time.end, method: lab.time.method } : mode === 'family' ? { id: lab.family.id, delta: lab.family.delta } : { operationCount: lab.operationCount }, cursor: mode === 'time' ? { index: timeIndex, t: timePoint(lab.time, timeIndex).t } : mode === 'family' ? { index: familyIndex, lambda: lab.family.points[familyIndex].lambda, branch } : null, panels: panels[mode].map(p => ({ id: p.id, tool: p.tool, basis: p.basis, gamma: p.gamma, collapsed: p.collapsed, pinned: p.pinned ? { label: bindingLabel(p.pinned), state: p.pinned.r, mode: p.pinned.mode, result: p.pinned.mode === 'time' ? { id: p.pinned.time.id, initial: p.pinned.time.initial, h: p.pinned.time.h, end: p.pinned.time.end, method: p.pinned.time.method, t: timePoint(p.pinned.time, p.pinned.timeIndex).t } : p.pinned.mode === 'family' ? { id: p.pinned.family.id, delta: p.pinned.family.delta, lambda: p.pinned.family.points[p.pinned.familyIndex].lambda, branch: p.pinned.branch } : { operations: p.pinned.operations, batch: p.pinned.batch } } : null })) } };
     downloadText(`${name}-setup.json`, JSON.stringify(setup, null, 2) + '\n', 'application/json');
   } else if (kind === 'export-data') {
-    const data = system === 'box' ? boxExportData() : system === 'oscillator' ? oscillatorExportData() : qubitData();
+    const data = system === 'scattering' ? scattering.csv() : system === 'box' ? boxExportData() : system === 'oscillator' ? oscillatorExportData() : qubitData();
     data.metadata = { ...data.metadata, provenance };
     downloadText(`${name}-data.csv`, dataCsv(data), 'text/csv;charset=utf-8');
   } else {
@@ -425,11 +433,11 @@ function exportCurrent(kind        )       {
     if (!svg) return;
     const element = svg.closest             ('[data-panel]') ;
     const select = element.querySelector                   ('.tool-select');
-    const title = `${system === 'box' ? words('1D хайрцаг', '1D box') : system === 'oscillator' ? words('Осциллятор', 'Oscillator') : t('qubit')} · ${select?.selectedOptions[0]?.textContent ?? experimentLabel()}`;
+    const title = `${system === 'scattering' ? experimentLabel() : system === 'box' ? words('1D хайрцаг', '1D box') : system === 'oscillator' ? words('Осциллятор', 'Oscillator') : t('qubit')} · ${select?.selectedOptions[0]?.textContent ?? experimentLabel()}`;
     const caption = `${element.querySelector             ('.panel-binding')?.innerText?.replace(/\s+/g, ' ').trim() ?? ''} · ℏ = 1 · ${source?.revision?.slice(0, 12) ?? 'local'}`;
     const p = panels[mode].find(p => p.id === Number(element.dataset.panel));
     const bound = p?.pinned ?? binding();
-    const metadata = system === 'box' ? boxFigureMetadata(element.dataset.panel ) : system === 'oscillator' ? oscillatorFigureMetadata(element.dataset.panel ) : { ...qubitData(bound).metadata, state: bound.r, cursor: bound.mode === 'time' ? timePoint(bound.time, bound.timeIndex).t : bound.mode === 'family' ? bound.family.points[bound.familyIndex].lambda : null, branch: bound.branch, panel: p ? { tool: p.tool, basis: p.basis, gamma: p.gamma, pinned: !!p.pinned } : null };
+    const metadata = system === 'scattering' ? scattering.figure(element.dataset.panel ) : system === 'box' ? boxFigureMetadata(element.dataset.panel ) : system === 'oscillator' ? oscillatorFigureMetadata(element.dataset.panel ) : { ...qubitData(bound).metadata, state: bound.r, cursor: bound.mode === 'time' ? timePoint(bound.time, bound.timeIndex).t : bound.mode === 'family' ? bound.family.points[bound.familyIndex].lambda : null, branch: bound.branch, panel: p ? { tool: p.tool, basis: p.basis, gamma: p.gamma, pinned: !!p.pinned } : null };
     downloadText(`${name}-figure.svg`, figureSvg(svg, title, caption, { ...metadata, provenance }), 'image/svg+xml');
   }
 }
@@ -442,6 +450,7 @@ app.addEventListener('click', event => {
   const action = target.dataset.action, id = Number(target.dataset.id);
   if (action?.startsWith('workspace-')) { workspaceAction(action); return; }
   if (action?.startsWith('export-')) { exportCurrent(action); return; }
+  if (system === 'scattering' && action !== 'language') { scattering.capture(app); scattering.click(target); render(false); return; }
   if (system === 'box' && action !== 'language') { captureBoxDetails(app); if (handleBoxClick(target)) render(false); return; }
   if (system === 'oscillator' && action !== 'language') { captureOscillatorDetails(app); if (handleOscillatorClick(target)) render(false); return; }
   const p = panels[mode].find(x => x.id === id);
@@ -506,6 +515,7 @@ app.addEventListener('click', event => {
 app.addEventListener('input', event => {
   const input = event.target                    ;
   if (input.id === 'workspace-import') return;
+  if (system === 'scattering') { scattering.edit(input, app); refreshSummary(); return; }
   if (system === 'box') { handleBoxInput(input); refreshBoxInputs(app, input, input.id === 'box-time' || input.id === 'box-time-value'); refreshSummary(); return; }
   if (system === 'oscillator') {
     if (handleOscillatorInput(input) && input.dataset.oscCoordinate) {
@@ -537,6 +547,7 @@ app.addEventListener('change', event => {
   const input = event.target                                        ;
   if (input.id === 'workspace-import') { void importFile(input                    ); return; }
   if (input.id === 'system-select') { selectSystem(input.value          ); render(); return; }
+  if (system === 'scattering') { if (scattering.change(input)) render(); return; }
   if (input.id === 'experiment-select') { if (system === 'qubit') selectMode(input.value        ); else if (system === 'box') { captureBoxDetails(app); selectBoxExperiment(input.value           ); } else { captureOscillatorDetails(app); selectOscillatorExperiment(input.value                  ); } render(); return; }
   if (system === 'box') {
     if (handleBoxChange(input)) {
@@ -578,4 +589,4 @@ app.addEventListener('submit', event => event.preventDefault());
 // Read-only inspection supports reproducibility and presentation-invariance checks.
 Object.defineProperty(window, '__quantumLab', { value: () => { saveSession(); return JSON.parse(JSON.stringify({ lab, mode, system, timeIndex, familyIndex, branch, lang, panels, draft, sessions, box: boxSnapshot() })); }, writable: false });
 render();
-fetch('./source.json').then(response => { if (!response.ok) throw new Error('Source metadata'); return response.json(); }).then((data            ) => { source = data; render(); }).catch(() => { source = null; });
+fetch('./source.json').then(response => { if (!response.ok) throw new Error('Source metadata'); return response.json(); }).then((data            ) => { source = data; scattering.setSource(data.revision, data.sourceFiles?.['src/scattering.ts'] ?? null); render(); }).catch(() => { source = null; });
