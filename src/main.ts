@@ -5,7 +5,7 @@ import { lessonContent, type Language } from './lessons.ts';
 import { translator, type TextKey } from './i18n.ts';
 import { blochSvg, lineChart } from './plots.ts';
 import { boxSectionOpen, captureBox, installBox, boxSummary, getBoxMode, selectBoxExperiment, renderBox, handleBoxClick, handleBoxInput, handleBoxChange, refreshBoxInputs, captureBoxDetails, boxSnapshot, boxExportSetup, boxExportData, boxFigureMetadata, type BoxMode } from './box-ui.ts';
-import { oscillatorSectionOpen, captureOscillator, installOscillator, oscillatorSummary, getOscillatorMode, selectOscillatorExperiment, renderOscillator, handleOscillatorClick, handleOscillatorInput, handleOscillatorChange, captureOscillatorDetails, oscillatorSnapshot, oscillatorExportSetup, oscillatorExportData, oscillatorFigureMetadata, type OscillatorMode } from './oscillator-ui.ts';
+import { oscillatorDraftNotice, oscillatorSectionOpen, captureOscillator, installOscillator, oscillatorSummary, getOscillatorMode, selectOscillatorExperiment, renderOscillator, handleOscillatorClick, handleOscillatorInput, handleOscillatorChange, captureOscillatorDetails, oscillatorSnapshot, oscillatorExportSetup, oscillatorExportData, oscillatorFigureMetadata, type OscillatorMode } from './oscillator-ui.ts';
 import { dataCsv, downloadText, figureSvg, type DataExport } from './exports.ts';
 
 type Mode = 'state' | 'time' | 'family';
@@ -517,7 +517,7 @@ app.addEventListener('input', event => {
     } else if (input.dataset.oscDraft) {
       // Do not remount a number input mid-typing or on blur before button clicks.
       const note = document.querySelector<HTMLElement>('#osc-notice');
-      if (note) note.textContent = words('Оролт өөрчлөгдсөн — шинэ үр дүнг тооцоолно уу.', 'Inputs changed — calculate to replace this result.');
+      if (note) { note.classList.remove('error'); note.textContent = oscillatorDraftNotice(); }
     }
     return;
   }
