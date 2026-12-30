@@ -516,3 +516,31 @@ footer a:hover { text-decoration: underline; }
 @container (max-width: 380px) {
   .scientific-chart .box-legend { font-size: 20px; }
 }
+
+/* The current result stays next to the experiment, even in a single column. */
+.session-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 18px; padding: 4px 14px; background: #e9f1e7; border-radius: 9px; }
+#current-summary { font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.6; }
+#workspace-files { margin-left: auto; min-width: 0; font-size: 13px; line-height: 1.55; }
+#workspace-files[open] { flex-basis: 100%; }
+#workspace-files summary, .advanced > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #0a645c; min-height: 44px; font-size: 13px; font-weight: 600; }
+#workspace-files[open] summary span { transform: rotate(180deg); }
+#workspace-files p { margin: 2px 0 12px; max-width: 78ch; }
+.file-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.file-actions input { width: min(100%, 275px); min-width: 0; }
+.file-actions button, .file-actions input::file-selector-button, #workspace-files .text-button { min-height: 44px; }
+.file-actions label { font-weight: 600; }
+#file-status:not(:empty) { margin: 8px 0; font-weight: bold; }
+#workspace-files .export-toolbar { margin: 12px 0 0; border-bottom: none; }
+.advanced { margin: 8px 0; border-block: 1px solid var(--line); }
+.advanced[open] { padding-bottom: 12px; }
+@media (max-width: 700px) {
+  .experiment-navigation { padding: 12px 0; }
+  .experiment-navigation h1 { font-size: 22px; }
+  .context-selectors { margin-bottom: 10px; gap: 8px; }
+  .session-bar { padding: 10px 12px 2px; display: block; margin-bottom: 12px; }
+  .control-section { padding: 12px; }
+  .control-section[open] > summary { margin-bottom: 8px; }
+  .control-section > summary { min-height: 40px; }
+  .file-actions > * { flex: 1 1 100%; }
+  .file-actions input { max-width: 100%; }
+}

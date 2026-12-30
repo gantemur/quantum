@@ -43,10 +43,9 @@ const newPanel = (tool      )        => ({ id: nextPanel++, tool, collapsed: fal
 const panels                           = { state: [newPanel('density'), newPanel('coefficients'), newPanel('moments')], time: [newPanel('trajectory'), newPanel('density'), newPanel('coefficients')] };
 const dataKinds                            = { state: 'coefficients', time: 'history' };
 const fragments                          = { state: 'box-wavefunction', time: 'box-evolution' };
-const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 700px)').matches;
 const opened                               = {
-  state: new Set(narrow ? [] : ['box-preparation-section', 'box-math-section']),
-  time: new Set(narrow ? [] : ['box-time-controls', 'box-math-section']),
+  state: new Set(['box-preparation-section']),
+  time: new Set(['box-time-controls']),
 };
 
 const L = (mn        , en        )         => language === 'mn' ? mn : en;
@@ -123,7 +122,7 @@ function preparationControls()         {
   const d = drafts[mode];
   const count = Math.max(1, Math.min(MAX_BOX_MODES, Number.isFinite(Number(d.modes)) ? Math.trunc(Number(d.modes)) : 8));
   const title = mode === 'state' ? L('Төлөв бэлтгэх', 'Prepare a state') : L('Хувьслын эх төлөв', 'Evolution input');
-  return details('box-preparation-section', `<span class="section-number">01</span>${title}`, `<form id="box-preset-form"><div class="input-row">${number('box-length', 'L', d.length, 0.2, 5, 'any', 'length')}${number('box-mass', 'm', d.mass, 0.1, 5, 'any', 'mass')}</div>${number('box-modes', L('Модын тоо N', 'Number of modes N'), d.modes, 1, MAX_BOX_MODES, 1, 'modes')}<label class="field-label" for="box-preset">${L('Бэлтгэлийн жишээ', 'Preparation preset')}</label><select id="box-preset" data-box-preset>${(['ground', 'pair', 'phase', 'localized']         ).map(k => option(k, presetName(k), d.preset)).join('')}</select><p class="help">${L('Сонголт ба засвар нь төлөвийг шууд өөрчлөхгүй. Бэлтгэх товчийг дарна.', 'Selections and edits are drafts. Apply a preparation explicitly.')}</p>${button('box-prepare-preset', L('Сонгосон жишээг бэлтгэх', 'Prepare selected preset'), 'primary full')}</form><div class="rule"></div><form id="box-coefficients-form"><label class="field-label">${L('Комплекс коэффициентууд', 'Complex coefficients')}</label><div class="coefficient-editor table-scroll"><table class="coefficient-table results-table"><thead><tr><th>n</th><th>Re cₙ</th><th>Im cₙ</th></tr></thead><tbody>${coefficientRows(d, count)}</tbody></table></div><p class="help">${L('Гараар зассан коэффициентуудаар шинэ төлөв байгуулна. Нормчлолыг энэ товч илээр хийнэ.', 'Edited coefficients define a new preparation. Normalization is performed explicitly by this button.')}</p>${button('box-prepare-coefficients', L('Нормчилж бэлтгэх', 'Normalize and prepare'), 'secondary full')}</form>${mode === 'state' ? button('box-reprepare', L('Сүүлд бэлтгэсэн төлөвт буцах', 'Reprepare the last preparation'), 'text-button full') : ''}<p class="help" data-testid="box-draft-status">${preparationDirtyText()}</p>`, 'control-section');
+  return details('box-preparation-section', `<span class="section-number">01</span>${title}`, `<form id="box-preset-form"><div class="input-row">${number('box-length', 'L', d.length, 0.2, 5, 'any', 'length')}${number('box-mass', 'm', d.mass, 0.1, 5, 'any', 'mass')}</div>${number('box-modes', L('Модын тоо N', 'Number of modes N'), d.modes, 1, MAX_BOX_MODES, 1, 'modes')}<label class="field-label" for="box-preset">${L('Бэлтгэлийн жишээ', 'Preparation preset')}</label><select id="box-preset" data-box-preset>${(['ground', 'pair', 'phase', 'localized']         ).map(k => option(k, presetName(k), d.preset)).join('')}</select>${button('box-prepare-preset', L('Сонгосон жишээг бэлтгэх', 'Prepare selected preset'), 'primary full')}<p class="help">${L('Сонголт ба засвар нь төлөвийг шууд өөрчлөхгүй. Бэлтгэх товчийг дарна.', 'Selections and edits are drafts. Apply a preparation explicitly.')}</p></form>${details('box-coefficients', L('Комплекс коэффициентууд', 'Complex coefficients'), `<form id="box-coefficients-form"><div class="coefficient-editor table-scroll"><table class="coefficient-table results-table"><thead><tr><th>n</th><th>Re cₙ</th><th>Im cₙ</th></tr></thead><tbody>${coefficientRows(d, count)}</tbody></table></div><p class="help">${L('Гараар зассан коэффициентуудаар шинэ төлөв байгуулна. Нормчлолыг энэ товч илээр хийнэ.', 'Edited coefficients define a new preparation. Normalization is performed explicitly by this button.')}</p>${button('box-prepare-coefficients', L('Нормчилж бэлтгэх', 'Normalize and prepare'), 'secondary full')}</form>`, 'advanced')}${mode === 'state' ? button('box-reprepare', L('Сүүлд бэлтгэсэн төлөвт буцах', 'Reprepare the last preparation'), 'text-button full') : ''}<p class="help" data-testid="box-draft-status">${preparationDirtyText()}</p>`, 'control-section');
 }
 function stateControls()         {
   return `${preparationControls()}${details('box-energy-controls', `<span class="section-number">02</span>${L('Энергийн хэмжилт', 'Energy measurement')}`, `<p class="help">${L('Нэг хэмжилт одоогийн төлөвийг сонгогдсон энергийн өөрийн төлөвт шилжүүлнэ.', 'One measurement updates the current state to the selected energy eigenstate.')}</p>${button('box-measure', L('Нэг удаа хэмжих', 'Measure once'), 'primary full')}<div class="rule"></div><form id="box-batch-form">${number('box-trials', L('Ижил бэлтгэлтэй хуулбарын тоо', 'Independently prepared copies'), trialDraft, 1, 2000, 1, 'trials')}${button('box-sample', L('Багц хэмжилт хийх', 'Sample independent copies'), 'secondary full')}<p class="help">${L('Хуулбар бүр багцын эх төлөвөөс эхэлнэ. Одоогийн төлөв өөрчлөгдөхгүй.', 'Every copy starts from this batch’s input state. The current state is unchanged.')}</p></form><form id="box-seed-form">${number('box-seed', L('Санамсаргүй тооны эх утга', 'Random seed'), seedDraft, 0, 4294967295, 1, 'seed')}${button('box-reset-seed', L('Эх утгыг хэрэглэх', 'Apply seed'), 'text-button full')}<p class="help">${L('Дараагийн генераторын төлөв', 'Next generator state')}: <code data-testid="box-rng">${state.seed}</code></p></form>`, 'control-section')}${details('box-transfer-section', `<span class="section-number">03</span>${L('Хугацааны хувьсал', 'Time evolution')}`, `${button('box-use-state', L('Энэ төлөвийг хувьслын оролт болгох', 'Use this state in evolution'), 'secondary full')}<p class="help">${L('Хувьслын оролтыг илээр хуулна. Хадгалсан хугацааны үр дүнг зөвхөн Тооцоолох үйлдэл шинэчилнэ.', 'Copies this state into a separate evolution input. Only Calculate replaces the retained time result.')}</p>`, 'control-section')}`;
@@ -210,12 +209,18 @@ function learning(code                                       )         {
   return `<section class="learning" id="box-learning"><div class="section-title"><div><span class="eyebrow">02 / ${L('Нэг хэмжээст хайрцаг', 'One-dimensional box')}</span><h2>${L('Математик ба судлах ажлууд', 'Mathematics and investigations')}</h2><p>${L('Томьёо, аргын код, дасгал ба төслийг ажигласан үр дүнтэй холбоно.', 'Connect formulas, method source, exercises, and a project to the displayed results.')}</p></div><span class="learning-mark" aria-hidden="true">ψ</span></div><div class="learning-grid"><div>${details('box-math-section', c.mathTitle, `<div class="lesson-body">${c.mathHtml}</div>`, 'lesson')}${details('box-method-section', c.methodTitle, `<div class="lesson-body">${c.methodHtml}${source}</div>`, 'lesson')}${details('box-glossary-section', c.glossaryTitle, `<div class="lesson-body">${c.glossaryHtml}</div>`, 'lesson')}</div><div>${details('box-exercises-section', c.exercisesTitle, `<div class="lesson-body exercises">${c.exercises.map(ex => `<article class="exercise" id="box-${ex.id}"><span class="exercise-id">${ex.id}</span><h4>${ex.title}</h4><p>${ex.question}</p><ol>${ex.steps.map(s => `<li>${s}</li>`).join('')}</ol>${button('box-exercise', L('Эхлэх бэлтгэлийг хэрэглэх', 'Apply starting preparation'), 'secondary', `data-box-preset="${ex.preset}"`, `box-exercise-${ex.id}`)}${details(`box-hint-${ex.id}`, L('Санамж', 'Hint'), `<p>${ex.hint}</p>`, 'hint')}<p class="exercise-check">${ex.check}</p></article>`).join('')}</div>`, 'lesson')}${details('box-project-section', c.projectsTitle, `<div class="lesson-body"><h4>${c.project.title}</h4><p>${c.project.question}</p><ol>${c.project.steps.map(s => `<li>${s}</li>`).join('')}</ol><p class="exercise-check">${c.project.check}</p></div>`, 'lesson')}</div></div></section>`;
 }
 
+export function boxSectionOpen(id        ) { return opened[mode].has(id); }
 export function getBoxMode()          { return mode; }
 export function selectBoxExperiment(next         )       { if (next === 'state' || next === 'time') { mode = next; notice = null; } }
 export function captureBoxDetails(app             )       {
   for (const element of app.querySelectorAll                    ('details[id^="box-"]')) element.open ? opened[mode].add(element.id) : opened[mode].delete(element.id);
 }
 export function renderBox(lang          , code                                       )         {
+  // The previous DOM may still contain a table when its panel changes tool or is removed.
+  for (const name of opened[mode]) {
+    if (name.startsWith('box-table-') && !panels[mode].some(p => p.tool === 'coefficients' && name === `box-table-${p.id}`))
+      opened[mode].delete(name);
+  }
   language = lang;
   const kinds             = mode === 'time' ? ['history', 'position', 'coefficients'] : ['coefficients', 'position', 'batch'];
   const names                           = { coefficients: L('Коэффициент ба энергийн хүснэгт', 'Coefficients and energies'), position: L('Сонгосон төлөвийн орон зайн хүснэгт', 'Selected spatial state'), history: L('Хадгалсан хугацааны хүснэгт', 'Retained time history'), batch: L('Багц хэмжилтийн хүснэгт', 'Independent-copy batch') };
@@ -390,6 +395,23 @@ function resultMetadata(b         )                          {
   return { system: 'infinite-1d-box', hbar: 1, method: 'finite-sine-spectral', mode: b.mode, parameters: b.params, coefficients: b.coeffs,
     source: b.mode === 'time' ? { runId: b.run .id, initial: b.run .initial, end: b.run .end, selectedTime: b.time, sampleCount: b.run .sampleCount, maxEnergyGap: b.run .maxEnergyGap, phaseGap: b.run .phaseGap } : { stateRevision: b.revision },
     retainedTargetWeight: b.retainedWeight, moments: boxMoments(b.coeffs, b.params) };
+}
+export function captureBox() {
+  return { mode, nextPanel, nextResult, state, time, panels, drafts, dataKinds, fragments, trialDraft, seedDraft,
+    opened: { state: [...opened.state], time: [...opened.time] } };
+}
+export function installBox(b                               ) {
+  ({ mode, nextPanel, nextResult, trialDraft, seedDraft } = b);
+  Object.assign(state, b.state); Object.assign(time, b.time);
+  Object.assign(panels, b.panels); Object.assign(drafts, b.drafts);
+  Object.assign(dataKinds, b.dataKinds); Object.assign(fragments, b.fragments);
+  opened.state = new Set(b.opened.state); opened.time = new Set(b.opened.time);
+  notice = null;
+}
+export function boxSummary() {
+  const b = binding();
+  const label = mode === 'state' ? 'N=' + b.coeffs.length : 't=' + fmt(time.cursor);
+  return label + ' · ⟨x⟩=' + fmt(boxMoments(b.coeffs, b.params).meanX) + ' · L=' + fmt(b.params.length, 2);
 }
 export function boxSnapshot()          {
   const selected = binding();
