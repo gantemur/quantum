@@ -1,4 +1,5 @@
 /** Whole-lab files are data. Only a completely checked, detached document may be installed. */
+import { initialWell, validateWell,           } from './well-session.js';
 import { initialScattering, validateScattering,                 } from './scattering-session.js';
                                               
                                               
@@ -14,6 +15,7 @@ import { anharmonicHamiltonian, oscillatorEvolve, oscillatorMoments, gaussianEne
                                                                                                                                   
                          
                                                                           
+                                                    
                                                                                 
                                                  
   
@@ -452,23 +454,26 @@ export function parseBounded(raw        )          {
   }
   return JSON.parse(raw);
 }
-export function decode(raw        ) {
+export function decode(raw        )                                            {
   const w = parseBounded(raw)             ;
   if ((w                         )?.kind === 'quantum-lab-setup') throw new SetupOnly();
-  const legacy = Number(w.schemaVersion) === 1;
+  const version = Number(w.schemaVersion), legacy = version === 1;
   const fields = 'kind schemaVersion system provenance qubit box oscillator';
-  object(w, legacy ? fields : fields + ' scattering');
-  check(w.kind === 'quantum-lab-workspace' && w.schemaVersion === (legacy ? 1 : 2));
+  object(w, legacy ? fields : fields + (version === 2 ? ' scattering' : ' scattering potentialMode well'));
+  check(w.kind === 'quantum-lab-workspace' && [1,2,3].includes(version) && w.schemaVersion === version);
   one(w.system, legacy ? 'qubit box oscillator' : 'qubit box oscillator scattering');
   const p = w.provenance;
   object(p, 'version sourceRevision numericalSourceHashes'); text(p.version);
   check(/^\d+\.\d+\.\d+$/.test(p.version));
   check(p.sourceRevision === null || (typeof p.sourceRevision === 'string' && /^[a-f0-9]{40}$/.test(p.sourceRevision)));
   if (p.numericalSourceHashes !== null) {
-    const files = 'src/quantum.ts src/box.ts src/oscillator.ts';
+    let files = 'src/quantum.ts src/box.ts src/oscillator.ts';
     // A migrated save retains its original build provenance.
-    object(p.numericalSourceHashes, !legacy && Object.hasOwn(p.numericalSourceHashes, 'src/scattering.ts')
-      ? files + ' src/scattering.ts' : files);
+    if (!legacy && Object.hasOwn(p.numericalSourceHashes, 'src/scattering.ts')) {
+      files += ' src/scattering.ts';
+      if (version === 3 && Object.hasOwn(p.numericalSourceHashes, 'src/finite-well.ts')) files += ' src/finite-well.ts';
+    }
+    object(p.numericalSourceHashes, files);
     for (const hash of Object.values(p.numericalSourceHashes)) check(typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash));
   }
   qubit(w.qubit); box(w.box);
@@ -478,11 +483,17 @@ export function decode(raw        ) {
   decodeOscillator(w.oscillator.session);
   const [c0, c1] = w.oscillator.session.motionRun.initial;
   equal(w.oscillator.appliedAlpha, { re: c1.re / c0.re, im: c1.im / c0.re });
-  if (legacy) {
-    w.schemaVersion = 2;
-    w.scattering = initialScattering();
-  } else validateScattering(w.scattering);
-  return { candidate: w, legacy };
+  if (legacy) w.scattering = initialScattering();
+  else validateScattering(w.scattering);
+  if (version < 3) {
+    w.schemaVersion = 3;
+    w.potentialMode = 'stationary';
+    w.well = initialWell();
+  } else {
+    one(w.potentialMode, 'stationary bound');
+    validateWell(w.well);
+  }
+  return { candidate: w, version };
 }
 export function encode(w           )         {
   const raw = JSON.stringify(w, (_, x) => Number.isNaN(x) ? '' : x);

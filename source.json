@@ -1,13 +1,14 @@
 {
   "version": "0.3.0",
-  "revision": "5c1a5accab4764fed2a75734c47317cece284ab3",
+  "revision": "8e3ab52cd8de8f8764847c6f1041d7c01631d339",
   "sourceFile": "src/quantum.ts",
   "sourceHash": "afb8c0a4e0694a761de21fc544d5a880c59576c10db2c26480db127514fcb360",
   "sourceFiles": {
     "src/quantum.ts": "afb8c0a4e0694a761de21fc544d5a880c59576c10db2c26480db127514fcb360",
     "src/box.ts": "dd86f98098f57e7c8709889adec62cdb9ed39483c1fd419dcc43e885b7b125fa",
     "src/oscillator.ts": "7538c443dd7e56578018d8b431aa4043dc86ae4e62239ba1a54cd01cf4a41085",
-    "src/scattering.ts": "85eb6bf464833b0cf0b56a1cfc9372cad0151ae52629cbf27036687eff7dff56"
+    "src/scattering.ts": "85eb6bf464833b0cf0b56a1cfc9372cad0151ae52629cbf27036687eff7dff56",
+    "src/finite-well.ts": "abc7520d4cfd8734b41dc3d0755378c2a5c1399b0037ec1eb40dbf91d44752e4"
   },
   "snippets": {
     "probabilities": {
@@ -93,6 +94,13 @@
       "endLine": 64,
       "sourceFile": "src/scattering.ts",
       "sourceHash": "85eb6bf464833b0cf0b56a1cfc9372cad0151ae52629cbf27036687eff7dff56"
+    },
+    "well-matching": {
+      "code": "function matchPhase(rho: number, excess: number) {\n  // φ = kb − nπ/2. Both parities give kb = ρ cos φ.\n  // Use 1 − cos φ = 2 sin²(φ/2) to preserve weak binding.\n  const residual = (phi: number) => phi + 2 * rho * Math.sin(phi / 2) ** 2 - excess;\n  let lo = 0, hi = Math.PI / 2;\n  if (!(residual(lo) < 0 && residual(hi) > 0)) throw new Error('Unbracketed level');\n  for (let step = 0; step < 100; step++) {\n    const mid = (lo + hi) / 2;\n    if (mid === lo || mid === hi) break;\n    if (residual(mid) < 0) lo = mid;\n    else hi = mid;\n  }\n  return (lo + hi) / 2;\n}",
+      "startLine": 6,
+      "endLine": 19,
+      "sourceFile": "src/finite-well.ts",
+      "sourceHash": "abc7520d4cfd8734b41dc3d0755378c2a5c1399b0037ec1eb40dbf91d44752e4"
     }
   }
 }
