@@ -1,6 +1,6 @@
 # Quantum laboratory · Квантын лаборатори
 
-A Mongolian-first browser laboratory for quantum mechanics. Choose a physical system and an experiment: a qubit for preparation and measurement, a one-dimensional box for superpositions, a harmonic oscillator for dynamics and method comparisons, or a 1D potential for stationary scattering.
+A Mongolian-first browser laboratory for quantum mechanics. Choose a physical system and an experiment: a qubit for preparation and measurement, a one-dimensional box for superpositions, a harmonic oscillator for dynamics and method comparisons, or a 1D potential for stationary scattering and bound states.
 
 **Open the laboratory:** https://gantemur.github.io/quantum/
 
@@ -39,9 +39,15 @@ Open `?system=scattering` for left incidence on a barrier, attractive well or st
 
 Calculate applies the potential and energy drafts. Inspect energy uses the applied potential. Scans cover E = 0.05–10 at 200, 399 or 797 points. The CSV also includes the selected energy if off-grid. A coarse scan can miss a resonance even when matching residuals are tiny. Matching uses scaled trigonometric or hyperbolic functions, including the linear limit at the layer threshold. Spatial samples only draw the solution. E10 compares flux with amplitude across different leads.
 
+### Bound states in a finite well
+
+Open `?system=scattering&experiment=bound` or choose **Finite-well bound levels** in the same 1D system. Set depth D (0.001–50) and full width a (0.1–6) in reduced units ℏ = m = 1. The well is centered at zero, with V = −D inside and V = 0 outside. Choose a level and compare its nodes and outside probability. Pin a plot to keep an earlier state visible. The two experiments retain separate inputs and results.
+
+Each branch nπ/2 < ρ = (a/2)√(2D) contributes one level, at most 20. Bisection in the phase measured from that branch start avoids tangent poles. Equality at the computed threshold is excluded. Nonzero depth differences within 64 machine epsilons times the threshold are flagged unresolved. Relative binding energies become sensitive to input rounding as the depth difference shrinks. Normalization includes both infinite tails. Changing the displayed half-range or sample count (385–1537) leaves the spectrum and normalization unchanged. Tests independently refine a Dirichlet grid up to 4095 interior sites and 55 bisections per reference energy.
+
 ### Save and resume
 
-Open **Workspace & files** in any experiment. **Save in browser** stores a single workspace on this device and origin. **Restore from browser** reads that slot. For a portable copy use **Download workspace JSON**, then **Import workspace JSON** in a fresh browser. Both routes use `quantum-lab-workspace` version 2. Version 1 files keep their seven experiments and gain the default scattering barrier. Browser saves use a separate v2 slot. Restore falls back to v1 when v2 is absent, and the older slot remains available separately. A restore replaces all eight experiments after validation and confirmation. It opens paused, retaining the local language. Nothing loads automatically. Files work with storage disabled. The file limit is 32 MiB. Browser quotas may be smaller, especially with long pinned histories. A failed save leaves the old slot intact.
+Open **Workspace & files** in any experiment. **Save in browser** stores a single workspace on this device and origin. **Restore from browser** reads that slot. For a portable copy use **Download workspace JSON**, then **Import workspace JSON** in a fresh browser. Both routes use `quantum-lab-workspace` version 3. Version 1 files keep their seven experiments and gain the default scattering barrier. Both v1 and v2 gain the default bound ground state at D = a = 2. Browser saves use a separate v3 slot. Restore falls back to v2 and then v1 if newer slots are absent. Both older slots remain available separately. A restore replaces all nine experiments after validation and confirmation. It opens paused, retaining the local language. Nothing loads automatically. Files work with storage disabled. The file limit is 32 MiB. Browser quotas may be smaller, especially with long pinned histories. A failed save leaves the old slot intact.
 
 A workspace keeps the selected experiments, editable drafts, applied inputs, transfers, current states, last 12 individual operations per measurement experiment, latest independent batches, random streams, results, cursors, panel bindings, controls and learning disclosures. Only the history retained by the lab is included. Pins contain independent snapshots. Saved source information stays separate from the running build and its code excerpts. A workspace is a record of results, not a verification of their authorship. Focus, scrolling, temporary notices, file-picker state and incomplete keystrokes that a browser number field exposes as blank are transient. Advanced controls, diagnostic tables and code start closed.
 
@@ -76,6 +82,7 @@ The numerical tests include hand-checkable spin states and matrix elements, inde
 | `src/oscillator.ts` | Coherent-state expansions, full operator moments, Rayleigh–Ritz, and variational iteration |
 | `src/oscillator-ui.ts` | Oscillator experiment controls, plots, learning area, bounded browser persistence |
 | `src/box-ui.ts` | Box experiment workspaces, explicit operations, retained results, panels, and exercises |
+| `src/finite-well.ts` | Bound levels, normalized wavefunctions and tails |
 | `src/scattering.ts` | Stationary matching, flux, interface residuals and field samples |
 | `src/workspace.ts` | Bounded workspace format and detached validation |
 | `src/exports.ts` | CSV formatting and portable SVG/download assembly |
