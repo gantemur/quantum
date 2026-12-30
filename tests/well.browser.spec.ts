@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
-const v2 = 'quantum-lab-workspace-v2', slot = 'quantum-lab-workspace-v4';
+const v2 = 'quantum-lab-workspace-v2', slot = 'quantum-lab-workspace-v5';
 const action = (p: Page, name: string) => p.locator('[data-action="' + name + '"]').first().click();
 const system = (p: Page, name: string) => p.selectOption('#system-select', name);
 const saved = (p: Page, key = slot) => p.evaluate(k => localStorage.getItem(k), key);
@@ -105,7 +105,7 @@ test('separate applied results, pins, portable file, language and labelled expor
   await mode(page,'bound'); await system(page,'box'); await system(page,'scattering');
   await expect(page.locator('#well-level')).toHaveValue('2');
   const raw = await download(page), w = JSON.parse(raw);
-  expect(w.schemaVersion).toBe(4); expect(w.well.panels[0].pinned.selected).toBe(1);
+  expect(w.schemaVersion).toBe(5); expect(w.well.panels[0].pinned.selected).toBe(1);
   expect(w.well.active.run.source.hash).toBe(w.provenance.numericalSourceHashes['src/finite-well.ts']);
   await action(page,'workspace-save'); expect(await saved(page) === raw).toBe(true);
   const svg = await download(page,'export-figure'), csv = await download(page,'export-data');
@@ -133,7 +133,9 @@ test('separate applied results, pins, portable file, language and labelled expor
 test('v2 browser slot and file retain the independent scattering session',async ({page}) => {
   await page.click('[data-lang=en]'); await mode(page,'stationary'); await page.click('#sc-pin-1');
   await page.fill('#sc-energy','3'); await page.click('#sc-apply'); await page.fill('#sc-energy','');
-  const old = JSON.parse(await download(page)); delete old.double; delete old.well; delete old.potentialMode;
+  const old = JSON.parse(await download(page)); delete old.double; delete old.resonance;
+  if (old.provenance.numericalSourceHashes) delete old.provenance.numericalSourceHashes['src/double-barrier.ts'];
+  delete old.well; delete old.potentialMode;
   old.schemaVersion = 2; delete old.provenance.numericalSourceHashes['src/finite-well.ts'];
   if (old.provenance.numericalSourceHashes) delete old.provenance.numericalSourceHashes['src/double-well.ts'];
   const raw = JSON.stringify(old);
@@ -142,10 +144,10 @@ test('v2 browser slot and file retain the independent scattering session',async 
   let prompt = '';
   page.once('dialog', d => { prompt=d.message(); return d.accept(); });
   await action(page,'workspace-restore');
-  expect(prompt).toContain('well ground state'); expect(prompt).toContain('ten experiments');
+  expect(prompt).toContain('well ground state'); expect(prompt).toContain('eleven experiments');
   const migrated = JSON.parse(await download(page));
   expect(migrated.well.active.run.depth).toBe(2);
-  expect(migrated).toEqual({...old,schemaVersion:4,double:migrated.double,potentialMode:'stationary',well:migrated.well});
+  expect(migrated).toEqual({...old,schemaVersion:5,resonance:migrated.resonance,double:migrated.double,potentialMode:'stationary',well:migrated.well});
   await action(page,'workspace-save'); await mode(page,'bound'); await depth(page,5);
   accept(page); await action(page,'workspace-v2'); expect(JSON.parse(await download(page))).toEqual(migrated);
   accept(page); await upload(page,raw); await expect(page.locator('#file-status')).toContainText('Restored');

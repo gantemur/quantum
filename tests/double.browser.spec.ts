@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
-const v3 = 'quantum-lab-workspace-v3', slot = 'quantum-lab-workspace-v4';
+const v3 = 'quantum-lab-workspace-v3', slot = 'quantum-lab-workspace-v5';
 const action = (p: Page, name: string) => p.locator('[data-action="' + name + '"]').first().click();
 const system = (p: Page, name: string) => p.selectOption('#system-select', name);
 const saved = (p: Page, key = slot) => p.evaluate(k => localStorage.getItem(k), key);
@@ -94,7 +94,7 @@ test('double-well entry, parity, odd onset and a close pair',async ({page},info)
   expect(await page.evaluate(()=>document.body.scrollWidth<=innerWidth)).toBe(true);
 });
 
-test('independent potential sessions, comparison pins and v4 browser and portable replay', async ({page},info)=>{
+test('independent potential sessions, comparison pins and v5 browser and portable replay', async ({page},info)=>{
   await page.click('[data-lang=en]'); await mode(page,'stationary');
   await page.selectOption('#sc-kind','step'); await page.fill('#sc-strength','1.5');
   await page.fill('#sc-energy','2'); await page.click('#sc-apply');
@@ -111,7 +111,7 @@ test('independent potential sessions, comparison pins and v4 browser and portabl
   await mode(page,'double'); await system(page,'qubit'); await system(page,'scattering');
   await expect(page.locator('#double-state')).toHaveValue('1');
   const raw=await download(page), w=JSON.parse(raw);
-  expect(w.schemaVersion).toBe(4);
+  expect(w.schemaVersion).toBe(5);
   expect(w.double.panels[0].pinned.selected).toBe(0);
   expect(w.double.active.run.source.hash).toBe(w.provenance.numericalSourceHashes['src/double-well.ts']);
   await action(page,'workspace-save'); expect(await saved(page)===raw).toBe(true);
@@ -139,7 +139,9 @@ test('migrate a v3 browser slot or file with near-onset pins and a blank draft',
   await mode(page,'bound'); await page.fill('#well-depth',String(Math.PI**2/2+1e-10));
   await page.click('#well-apply');await page.selectOption('#well-level','2');await page.click('#well-pin-2');
   await page.fill('#well-width','');
-  const old=JSON.parse(await download(page));delete old.double;old.schemaVersion=3;
+  const old=JSON.parse(await download(page));delete old.double; delete old.resonance;
+  if (old.provenance.numericalSourceHashes) delete old.provenance.numericalSourceHashes['src/double-barrier.ts'];
+  old.schemaVersion=3;
   delete old.provenance.numericalSourceHashes['src/double-well.ts'];
   const raw=JSON.stringify(old);
   await page.evaluate(([k,v])=>localStorage.setItem(k,v),[v3,raw]);
@@ -149,12 +151,12 @@ test('migrate a v3 browser slot or file with near-onset pins and a blank draft',
   await action(page,'workspace-restore');
   expect(prompt).toContain('Арван');expect(prompt).toContain('D = 2, g = 1');
   const migrated=JSON.parse(await download(page));
-  expect(migrated).toEqual({...old,schemaVersion:4,double:migrated.double});
+  expect(migrated).toEqual({...old,schemaVersion:5,resonance:migrated.resonance,double:migrated.double});
   expect(migrated.double.active.run.gap).toBe(1);
   await action(page,'workspace-save');await mode(page,'double');await apply(page,4,6);
   accept(page);await action(page,'workspace-v3');expect(JSON.parse(await download(page))).toEqual(migrated);
   await page.click('[data-lang=en]'); accept(page);await upload(page,raw);
-  await expect(page.locator('#file-status')).toContainText('Restored all ten');
+  await expect(page.locator('#file-status')).toContainText('Restored all eleven');
   expect(JSON.parse(await download(page))).toEqual(migrated);
   expect(await saved(page,v3)===raw).toBe(true);
 });

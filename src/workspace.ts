@@ -1,3 +1,4 @@
+import { initialResonance, validateResonance, type Resonance } from './resonance-session.ts';
 /** Whole-lab files are data. Only a completely checked, detached document may be installed. */
 import { initialDouble, validateDouble, type Double } from './double-session.ts';
 import { initialWell, validateWell, type Well } from './well-session.ts';
@@ -15,8 +16,8 @@ type Box = ReturnType<typeof captureBox>;
 type Oscillator = ReturnType<typeof captureOscillator>;
 export type Provenance = { version: string; sourceRevision: string | null; numericalSourceHashes: Record<string, string> | null };
 export type Workspace = {
-  kind: 'quantum-lab-workspace'; schemaVersion: 4; scattering: Scattering;
-  potentialMode: 'stationary' | 'bound' | 'double'; well: Well; double: Double;
+  kind: 'quantum-lab-workspace'; schemaVersion: 5; resonance: Resonance; scattering: Scattering;
+  potentialMode: 'stationary' | 'bound' | 'double' | 'resonance'; well: Well; double: Double;
   system: 'qubit' | 'box' | 'oscillator' | 'scattering'; provenance: Provenance;
   qubit: Qubit; box: Box; oscillator: Oscillator;
 };
@@ -459,11 +460,11 @@ export function decode(raw: string): { candidate: Workspace; version: number } {
   const w = parseBounded(raw) as Workspace;
   if ((w as {kind: string} | null)?.kind === 'quantum-lab-setup') throw new SetupOnly();
   const version = (w as { schemaVersion: unknown }).schemaVersion;
-  check(typeof version === 'number' && [1,2,3,4].includes(version));
+  check(typeof version === 'number' && [1,2,3,4,5].includes(version));
   const legacy = version === 1;
   const fields = 'kind schemaVersion system provenance qubit box oscillator';
   object(w, fields + (legacy ? '' : ' scattering') + (version >= 3 ? ' potentialMode well' : '')
-    + (version === 4 ? ' double' : ''));
+    + (version >= 4 ? ' double' : '') + (version === 5 ? ' resonance' : ''));
   check(w.kind === 'quantum-lab-workspace');
   one(w.system, legacy ? 'qubit box oscillator' : 'qubit box oscillator scattering');
   const p = w.provenance;
@@ -477,7 +478,10 @@ export function decode(raw: string): { candidate: Workspace; version: number } {
       files += ' src/scattering.ts';
       if (version >= 3 && Object.hasOwn(p.numericalSourceHashes, 'src/finite-well.ts')) {
         files += ' src/finite-well.ts';
-        if (version === 4 && Object.hasOwn(p.numericalSourceHashes, 'src/double-well.ts')) files += ' src/double-well.ts';
+        if (version >= 4 && Object.hasOwn(p.numericalSourceHashes, 'src/double-well.ts')) {
+          files += ' src/double-well.ts';
+          if (version === 5 && Object.hasOwn(p.numericalSourceHashes, 'src/double-barrier.ts')) files += ' src/double-barrier.ts';
+        }
       }
     }
     object(p.numericalSourceHashes, files);
@@ -496,13 +500,16 @@ export function decode(raw: string): { candidate: Workspace; version: number } {
     w.potentialMode = 'stationary';
     w.well = initialWell();
   } else {
-    one(w.potentialMode, version === 3 ? 'stationary bound' : 'stationary bound double');
+    one(w.potentialMode, version === 3 ? 'stationary bound' : version === 4 ? 'stationary bound double' : 'stationary bound double resonance');
     validateWell(w.well);
   }
   if (version < 4) {
-    w.schemaVersion = 4;
     w.double = initialDouble();
   } else validateDouble(w.double);
+  if (version < 5) {
+    w.schemaVersion = 5;
+    w.resonance = initialResonance();
+  } else validateResonance(w.resonance);
   return { candidate: w, version };
 }
 export function encode(w: Workspace): string {

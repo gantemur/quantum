@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
-const v1 = 'quantum-lab-workspace-v1', slot = 'quantum-lab-workspace-v4';
+const v1 = 'quantum-lab-workspace-v1', slot = 'quantum-lab-workspace-v5';
 const action = (p: Page, name: string) => p.locator('[data-action="' + name + '"]').first().click();
 const system = (p: Page, name: string) => p.selectOption('#system-select', name);
 const saved = (p: Page, key = slot) => p.evaluate(k => localStorage.getItem(k), key);
@@ -85,7 +85,7 @@ test('stationary defaults, linked inspection, threshold, E10 and executing excer
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
 
-test('workspace v4 with original pin, pending edits, portable restoration and applied exports', async ({ page }, info) => {
+test('workspace v5 with original pin, pending edits, portable restoration and applied exports', async ({ page }, info) => {
   await page.click('[data-lang=en]');
   const before = JSON.parse(await download(page));
   await page.click('#sc-pin-1');
@@ -97,7 +97,7 @@ test('workspace v4 with original pin, pending edits, portable restoration and ap
   await action(page,'workspace-save');
   const raw = await download(page), w = JSON.parse(raw);
   expect(raw === await saved(page)).toBe(true);
-  expect(w.schemaVersion).toBe(4);
+  expect(w.schemaVersion).toBe(5);
   for (const key of ['qubit','box','oscillator']) expect(w[key]).toEqual(before[key]);
   expect(w.scattering.panels[0].pinned).toEqual(before.scattering.active);
   expect(w.scattering.active.selected.T).toBeCloseTo(8/9,12);
@@ -127,7 +127,9 @@ test('workspace v4 with original pin, pending edits, portable restoration and ap
 
 test('v1 browser and portable migration preserve seeds, legacy bytes and oscillator slot', async ({page}) => {
   await page.click('[data-lang=en]'); await system(page,'qubit'); await action(page,'measure'); await action(page,'pin-panel');
-  const old = JSON.parse(await download(page)); delete old.scattering; delete old.double; delete old.well; delete old.potentialMode; old.schemaVersion = 1;
+  const old = JSON.parse(await download(page)); delete old.scattering; delete old.double; delete old.resonance;
+  if (old.provenance.numericalSourceHashes) delete old.provenance.numericalSourceHashes['src/double-barrier.ts'];
+  delete old.well; delete old.potentialMode; old.schemaVersion = 1;
   if (old.provenance.numericalSourceHashes) delete old.provenance.numericalSourceHashes['src/finite-well.ts'];
   if (old.provenance.numericalSourceHashes) delete old.provenance.numericalSourceHashes['src/scattering.ts'];
   if (old.provenance.numericalSourceHashes) delete old.provenance.numericalSourceHashes['src/double-well.ts'];
@@ -140,7 +142,7 @@ test('v1 browser and portable migration preserve seeds, legacy bytes and oscilla
   expect(message).toContain('default barrier');
   const migrated = JSON.parse(await download(page));
   expect(migrated.scattering.active.selected.E).toBe(1);
-  expect(migrated).toEqual({...old,schemaVersion:4,double:migrated.double,scattering:migrated.scattering,potentialMode:'stationary',well:migrated.well});
+  expect(migrated).toEqual({...old,schemaVersion:5,resonance:migrated.resonance,double:migrated.double,scattering:migrated.scattering,potentialMode:'stationary',well:migrated.well});
   await action(page,'workspace-save');
   expect(await saved(page,v1) === raw).toBe(true);
   expect(await saved(page,'quantum-oscillator-workspace-v1')).toBe('untouched');
