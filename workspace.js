@@ -1,3 +1,4 @@
+import { initialResonance, validateResonance,                } from './resonance-session.js';
 /** Whole-lab files are data. Only a completely checked, detached document may be installed. */
 import { initialDouble, validateDouble,             } from './double-session.js';
 import { initialWell, validateWell,           } from './well-session.js';
@@ -15,8 +16,8 @@ import { anharmonicHamiltonian, oscillatorEvolve, oscillatorMoments, gaussianEne
                                                        
                                                                                                                                   
                          
-                                                                          
-                                                                               
+                                                                                                
+                                                                                             
                                                                                 
                                                  
   
@@ -459,11 +460,11 @@ export function decode(raw        )                                            {
   const w = parseBounded(raw)             ;
   if ((w                         )?.kind === 'quantum-lab-setup') throw new SetupOnly();
   const version = (w                              ).schemaVersion;
-  check(typeof version === 'number' && [1,2,3,4].includes(version));
+  check(typeof version === 'number' && [1,2,3,4,5].includes(version));
   const legacy = version === 1;
   const fields = 'kind schemaVersion system provenance qubit box oscillator';
   object(w, fields + (legacy ? '' : ' scattering') + (version >= 3 ? ' potentialMode well' : '')
-    + (version === 4 ? ' double' : ''));
+    + (version >= 4 ? ' double' : '') + (version === 5 ? ' resonance' : ''));
   check(w.kind === 'quantum-lab-workspace');
   one(w.system, legacy ? 'qubit box oscillator' : 'qubit box oscillator scattering');
   const p = w.provenance;
@@ -477,7 +478,10 @@ export function decode(raw        )                                            {
       files += ' src/scattering.ts';
       if (version >= 3 && Object.hasOwn(p.numericalSourceHashes, 'src/finite-well.ts')) {
         files += ' src/finite-well.ts';
-        if (version === 4 && Object.hasOwn(p.numericalSourceHashes, 'src/double-well.ts')) files += ' src/double-well.ts';
+        if (version >= 4 && Object.hasOwn(p.numericalSourceHashes, 'src/double-well.ts')) {
+          files += ' src/double-well.ts';
+          if (version === 5 && Object.hasOwn(p.numericalSourceHashes, 'src/double-barrier.ts')) files += ' src/double-barrier.ts';
+        }
       }
     }
     object(p.numericalSourceHashes, files);
@@ -496,13 +500,16 @@ export function decode(raw        )                                            {
     w.potentialMode = 'stationary';
     w.well = initialWell();
   } else {
-    one(w.potentialMode, version === 3 ? 'stationary bound' : 'stationary bound double');
+    one(w.potentialMode, version === 3 ? 'stationary bound' : version === 4 ? 'stationary bound double' : 'stationary bound double resonance');
     validateWell(w.well);
   }
   if (version < 4) {
-    w.schemaVersion = 4;
     w.double = initialDouble();
   } else validateDouble(w.double);
+  if (version < 5) {
+    w.schemaVersion = 5;
+    w.resonance = initialResonance();
+  } else validateResonance(w.resonance);
   return { candidate: w, version };
 }
 export function encode(w           )         {

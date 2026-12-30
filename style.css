@@ -589,3 +589,13 @@ footer a:hover { text-decoration: underline; }
 #double-result [aria-current=true] { font-weight: bold; }
 #double-fields { gap: 8px; }
 #double-status:empty { display: none; }
+
+#res-fields { gap: 8px; font-size: 13px; overflow-wrap: anywhere; }
+#res-fields .sc-pair { align-items: end; }
+#res-fields label { min-width: 0; }
+#res-fields input { min-width: 0; width: 100%; }
+#res-fields #res-apply { min-height: 44px; flex: 1; }
+#res-warning:empty { display: none; }
+#res-result { padding: 8px 12px; border-left: 3px solid var(--teal-dark); background: var(--teal-light); line-height: 1.45; }
+#res-view label { margin-top: 8px; }
+#res-peak { line-height: 1.6; font-variant-numeric: tabular-nums; }
