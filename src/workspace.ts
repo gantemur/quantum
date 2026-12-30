@@ -1,4 +1,5 @@
 /** Whole-lab files are data. Only a completely checked, detached document may be installed. */
+import { initialDouble, validateDouble, type Double } from './double-session.ts';
 import { initialWell, validateWell, type Well } from './well-session.ts';
 import { initialScattering, validateScattering, type Scattering } from './scattering-session.ts';
 import type { captureQubit } from './main.ts';
@@ -14,8 +15,8 @@ type Box = ReturnType<typeof captureBox>;
 type Oscillator = ReturnType<typeof captureOscillator>;
 export type Provenance = { version: string; sourceRevision: string | null; numericalSourceHashes: Record<string, string> | null };
 export type Workspace = {
-  kind: 'quantum-lab-workspace'; schemaVersion: 3; scattering: Scattering;
-  potentialMode: 'stationary' | 'bound'; well: Well;
+  kind: 'quantum-lab-workspace'; schemaVersion: 4; scattering: Scattering;
+  potentialMode: 'stationary' | 'bound' | 'double'; well: Well; double: Double;
   system: 'qubit' | 'box' | 'oscillator' | 'scattering'; provenance: Provenance;
   qubit: Qubit; box: Box; oscillator: Oscillator;
 };
@@ -457,10 +458,13 @@ export function parseBounded(raw: string): unknown {
 export function decode(raw: string): { candidate: Workspace; version: number } {
   const w = parseBounded(raw) as Workspace;
   if ((w as {kind: string} | null)?.kind === 'quantum-lab-setup') throw new SetupOnly();
-  const version = Number(w.schemaVersion), legacy = version === 1;
+  const version = (w as { schemaVersion: unknown }).schemaVersion;
+  check(typeof version === 'number' && [1,2,3,4].includes(version));
+  const legacy = version === 1;
   const fields = 'kind schemaVersion system provenance qubit box oscillator';
-  object(w, legacy ? fields : fields + (version === 2 ? ' scattering' : ' scattering potentialMode well'));
-  check(w.kind === 'quantum-lab-workspace' && [1,2,3].includes(version) && w.schemaVersion === version);
+  object(w, fields + (legacy ? '' : ' scattering') + (version >= 3 ? ' potentialMode well' : '')
+    + (version === 4 ? ' double' : ''));
+  check(w.kind === 'quantum-lab-workspace');
   one(w.system, legacy ? 'qubit box oscillator' : 'qubit box oscillator scattering');
   const p = w.provenance;
   object(p, 'version sourceRevision numericalSourceHashes'); text(p.version);
@@ -471,7 +475,10 @@ export function decode(raw: string): { candidate: Workspace; version: number } {
     // A migrated save retains its original build provenance.
     if (!legacy && Object.hasOwn(p.numericalSourceHashes, 'src/scattering.ts')) {
       files += ' src/scattering.ts';
-      if (version === 3 && Object.hasOwn(p.numericalSourceHashes, 'src/finite-well.ts')) files += ' src/finite-well.ts';
+      if (version >= 3 && Object.hasOwn(p.numericalSourceHashes, 'src/finite-well.ts')) {
+        files += ' src/finite-well.ts';
+        if (version === 4 && Object.hasOwn(p.numericalSourceHashes, 'src/double-well.ts')) files += ' src/double-well.ts';
+      }
     }
     object(p.numericalSourceHashes, files);
     for (const hash of Object.values(p.numericalSourceHashes)) check(typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash));
@@ -486,13 +493,16 @@ export function decode(raw: string): { candidate: Workspace; version: number } {
   if (legacy) w.scattering = initialScattering();
   else validateScattering(w.scattering);
   if (version < 3) {
-    w.schemaVersion = 3;
     w.potentialMode = 'stationary';
     w.well = initialWell();
   } else {
-    one(w.potentialMode, 'stationary bound');
+    one(w.potentialMode, version === 3 ? 'stationary bound' : 'stationary bound double');
     validateWell(w.well);
   }
+  if (version < 4) {
+    w.schemaVersion = 4;
+    w.double = initialDouble();
+  } else validateDouble(w.double);
   return { candidate: w, version };
 }
 export function encode(w: Workspace): string {

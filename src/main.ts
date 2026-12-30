@@ -1,3 +1,4 @@
+import * as double from './double-ui.ts';
 import * as well from './well-ui.ts';
 import * as scattering from './scattering-ui.ts';
 import { decode, encode, MAX_BYTES, SetupOnly, TooLarge, type Workspace, type Provenance } from './workspace.ts';
@@ -19,11 +20,15 @@ type System = 'qubit' | 'box' | 'oscillator' | 'scattering';
 const requestedSystem = new URLSearchParams(location.search).get('system');
 let system: System = requestedSystem === 'scattering' || requestedSystem === 'box' || requestedSystem === 'oscillator' ? requestedSystem : 'qubit';
 
+const requestedExperiment = new URLSearchParams(location.search).get('experiment');
 let potentialMode: Workspace['potentialMode'] = system === 'scattering' &&
-  new URLSearchParams(location.search).get('experiment') === 'bound' ? 'bound' : 'stationary';
-const potentialUI = () => potentialMode === 'bound' ? well : scattering;
-const potentialLabel = (bound: boolean) => bound ? words('Төгсгөлөг нүхний холбоост түвшин', 'Finite-well bound levels')
-  : words('Стационар сарнил', 'Stationary scattering');
+  (requestedExperiment === 'bound' || requestedExperiment === 'double') ? requestedExperiment : 'stationary';
+const potentialUI = () => ({ stationary: scattering, bound: well, double })[potentialMode];
+const potentialLabel = (name: Workspace['potentialMode']) => ({
+  double: words('Хос нүхний түвшний задаргаа', 'Double-well splitting'),
+  bound: words('Төгсгөлөг нүхний холбоост түвшин', 'Finite-well bound levels'),
+  stationary: words('Стационар сарнил', 'Stationary scattering'),
+})[name];
 
 let lab = createLab();
 let mode: Mode = 'state';
@@ -207,7 +212,7 @@ function panelHtml(p: Panel, index: number): string {
 function sourceDisclosure(id: string, title: string): string {
   const snippet = source?.snippets[id];
   const hashId = id.startsWith('box-') ? id.replace('box-', 'box-hash-') : id.startsWith('oscillator-') ? id.replace('oscillator-', 'osc-hash-') : 'hash-' + id;
-  const file = snippet?.sourceFile ?? (id === 'well-matching' ? 'src/finite-well.ts' : id.startsWith('box-') ? 'src/box.ts' : 'src/quantum.ts');
+  const file = snippet?.sourceFile ?? (id === 'double-match' ? 'src/double-well.ts' : id === 'well-matching' ? 'src/finite-well.ts' : id.startsWith('box-') ? 'src/box.ts' : 'src/quantum.ts');
   const ref = source?.revision ?? 'main';
   const url = `https://github.com/gantemur/quantum/blob/${ref}/${file}${snippet ? `#L${snippet.startLine}-L${snippet.endLine}` : ''}`;
   return `${title ? `<h4>${esc(title)}</h4>` : ''}${snippet ? `<pre tabindex="0"><code>${esc(snippet.code)}</code></pre><div class="source-meta"><a href="${url}" target="_blank" rel="noreferrer">${t('source')} · ${file} ↗</a><span>${source?.revision ? source.revision.slice(0, 12) : t('localBuild')}</span></div><details id="${hashId}" class="hash-detail"><summary>${t('sourceHash')}</summary><code>${snippet.sourceHash ?? source?.sourceHash}</code></details>` : `<p>${t('unavailableCode')}</p><a href="${url}" target="_blank" rel="noreferrer">${t('source')} ↗</a>`}`;
@@ -221,7 +226,7 @@ function learning(): string {
   return `<section class="learning" id="learning"><div class="section-title"><div><span class="eyebrow">${t('qubit')} / ${experimentLabel()}</span><h2>${t('learning')}</h2><p>${t('learningIntro')}</p></div><span class="learning-mark" aria-hidden="true">ψ</span></div><div class="learning-grid"><div>${detail('math-section', content.mathTitle, `<div class="lesson-body">${content.mathHtml}</div>`, 'lesson')}${detail('method-section', content.methodTitle, `<div class="lesson-body">${content.methodHtml}${codeSection()}</div>`, 'lesson')}${detail('glossary-section', content.glossaryTitle, `<div class="lesson-body">${content.glossaryHtml}</div>`, 'lesson')}</div><div>${detail('exercises-section', content.exercisesTitle, `<div class="lesson-body exercises">${content.exercises.map(ex => `<article class="exercise" id="${ex.id}"><span class="exercise-id">${ex.id}</span><h4>${ex.title}</h4><p>${ex.question}</p><ol>${ex.steps.map(s => `<li>${s}</li>`).join('')}</ol>${button('exercise', t('loadPreset'), 'secondary', `data-preset="${ex.preset}"`)}${detail(`hint-${ex.id}`, t('hint'), `<p>${ex.hint}</p>`, 'hint')}<p class="exercise-check"><strong>${t('check')}.</strong> ${ex.check}</p></article>`).join('')}</div>`, 'lesson')}${detail('project-section', content.projectsTitle, `<div class="lesson-body"><h4>${content.project.title}</h4><p>${content.project.question}</p><ol>${content.project.steps.map(s => `<li>${s}</li>`).join('')}</ol><p class="exercise-check">${content.project.check}</p></div>`, 'lesson')}</div></div></section>`;
 }
 function experimentLabel(): string {
-  if (system === 'scattering') return potentialLabel(potentialMode === 'bound');
+  if (system === 'scattering') return potentialLabel(potentialMode);
   if (system === 'box') return getBoxMode() === 'state' ? words('Төлөв бүтээх ба энерги хэмжих', 'State construction & energy measurement') : words('Хугацааны хувьсал', 'Time evolution');
   if (system === 'oscillator') return getOscillatorMode() === 'motion' ? words('Когерент төлөв ба хөдөлгөөн', 'Coherent state and motion') : words('Ангармоник ойролцооллын аргууд', 'Anharmonic approximation methods');
   return words({ state: 'Төлөв бэлтгэх ба хэмжих', time: 'Тогтмол H: хугацааны хувьсал', family: 'H(λ): параметрийн бүл', }[mode], { state: 'State preparation & measurement', time: 'Time evolution at fixed H', family: 'Hamiltonian parameter family' }[mode]);
@@ -234,11 +239,13 @@ function navigation(): string {
   ] : system === 'box' ? [
     ['state', words('Төлөв бүтээх ба энерги хэмжих', 'State construction & energy measurement')],
     ['time', words('Хугацааны хувьсал', 'Time evolution')],
-  ] : system === 'scattering' ? [['stationary', potentialLabel(false)], ['bound', potentialLabel(true)]] : [
+  ] : system === 'scattering' ? (['stationary','bound','double'] as const).map(k => [k,potentialLabel(k)]) : [
     ['motion', words('Когерент төлөв ба хөдөлгөөн', 'Coherent state and motion')],
     ['methods', words('Ангармоник ойролцооллын аргууд', 'Anharmonic approximation methods')],
   ];
-  const question = system === 'scattering' && potentialMode === 'bound'
+  const question = system === 'scattering' && potentialMode === 'double'
+    ? words('Нүх хоорондын зай ихсэхэд энергийн зөрүү хэрхэн өөрчлөгдөх вэ?', 'How does widening the gap change the energy splitting?')
+    : system === 'scattering' && potentialMode === 'bound'
     ? words('Нүхийг гүнзгийрүүлэхэд хэзээ шинэ түвшин үүсэх вэ?', 'How deep must the well be for one more level?')
     : system === 'scattering' ? words('Туссан урсгалын ямар хэсэг нь нэвтрэх вэ?', 'How much of the incident flux crosses the potential?')
     : system === 'box' ? (getBoxMode() === 'state'
@@ -259,7 +266,7 @@ function resultStatus(): string {
 function exportToolbar(): string {
   return `<div class="export-toolbar" aria-label="${words('Экспорт', 'Export')}"><span>${words('Энэ туршилт', 'This experiment')}</span>${button('export-setup', words('Тохиргоо JSON', 'Setup JSON'), 'text-button')}${button('export-data', words('Өгөгдөл CSV', 'Data CSV'), 'text-button')}${button('export-figure', words('Зураг SVG', 'Figure SVG'), 'text-button')}<small>${words('JSON нь тохиргооны бүртгэл. CSV нь одоогийн үр дүн; SVG нь эхний нээлттэй график.', 'JSON records setup. CSV contains the current result; SVG contains the first expanded graph.')}</small></div>`;
 }
-const workspaceKey = 'quantum-lab-workspace-v3', v2Key = 'quantum-lab-workspace-v2', oldKey = 'quantum-lab-workspace-v1';
+const workspaceKey = 'quantum-lab-workspace-v4', v3Key = 'quantum-lab-workspace-v3', v2Key = 'quantum-lab-workspace-v2', oldKey = 'quantum-lab-workspace-v1';
 let restoredSource: Provenance | null = null;
 let readGeneration = 0;
 
@@ -273,8 +280,8 @@ export function captureQubit() {
 }
 function serialize() {
   captureDetails(); saveSession();
-  return encode({ kind: 'quantum-lab-workspace', schemaVersion: 3, system, scattering: scattering.snapshot(),
-    potentialMode, well: well.snapshot(),
+  return encode({ kind: 'quantum-lab-workspace', schemaVersion: 4, system, scattering: scattering.snapshot(),
+    potentialMode, well: well.snapshot(), double: double.snapshot(),
     provenance: restoredSource ?? buildInfo(), qubit: captureQubit(), box: captureBox(), oscillator: captureOscillator() });
 }
 function installWorkspace(w: Workspace, version: number) {
@@ -287,7 +294,7 @@ function installWorkspace(w: Workspace, version: number) {
   Object.assign(panels, q.panels);
   ({ lab, draft, openSections, codeFragment } = sessions[mode]);
   installBox(w.box); installOscillator(w.oscillator); scattering.install(w.scattering, version === 1);
-  potentialMode = w.potentialMode; well.install(w.well, version < 3);
+  potentialMode = w.potentialMode; well.install(w.well, version < 3); double.install(w.double, version < 4);
   system = w.system; restoredSource = w.provenance; notice = null;
   render(false);
 }
@@ -297,16 +304,19 @@ function workspaceNotice(mn: string, en: string) {
 function restore(raw: string) {
   try {
     const { candidate, version } = decode(raw);
-    const replace = words('Есөн туршилтын одоогийн төлөв, засвар, үр дүнг бүгдийг солих уу? Хэл хэвээр үлдэнэ.',
-      'Replace all nine experiments, including unsaved edits and results? Your language stays the same.');
-    const migration = version === 1
-      ? words('v1 · Сарнилын анхны саад болон нүхний үндсэн төлөв (D = a = 2) нэмэгдэнэ. Эх хадгалалт хэвээр үлдэнэ.',
-          'v1 · Adds the default barrier and the well ground state (D = a = 2). The original save stays intact.')
-      : words('v2 · Нүхний үндсэн төлөв (D = a = 2) нэмэгдэнэ. Эх хадгалалт хэвээр үлдэнэ.',
-          'v2 · Adds the well ground state (D = a = 2). The original save stays intact.');
-    if (!confirm(version < 3 ? migration + '\n' + replace : replace)) return;
+    const replace = words('Арван туршилтын одоогийн төлөв, засвар, үр дүнг бүгдийг солих уу? Хэл хэвээр үлдэнэ.',
+      'Replace all ten experiments, including unsaved edits and results? Your language stays the same.');
+    const earlier = version === 1
+      ? words('Сарнилын анхны саад болон нүхний үндсэн төлөв (D = a = 2) нэмэгдэнэ. ',
+          'Adds the default barrier and the well ground state (D = a = 2). ')
+      : version === 2 ? words('Нүхний үндсэн төлөв (D = a = 2) нэмэгдэнэ. ',
+          'Adds the well ground state (D = a = 2). ') : '';
+    const migration = `v${version} · ` + earlier + words(
+      'Хос нүхний тэгш төлөв (D = 2, g = 1) нэмэгдэнэ. Эх хадгалалт хэвээр үлдэнэ.',
+      'Adds the even double-well state (D = 2, g = 1). The original save stays intact.');
+    if (!confirm(version < 4 ? migration + '\n' + replace : replace)) return;
     installWorkspace(candidate, version);
-    workspaceNotice('Есөн туршилтыг сэргээв.', 'Restored all nine experiments, paused.');
+    workspaceNotice('Арван туршилтыг сэргээв.', 'Restored all ten experiments, paused.');
   } catch (error) {
     if (error instanceof SetupOnly) workspaceNotice('Энэ файл зөвхөн тохиргоо агуулна. Ажлын орон зайн JSON сонгоно уу.',
       'This is a setup file. Choose a whole-workspace JSON file.');
@@ -328,10 +338,11 @@ async function importFile(input: HTMLInputElement) {
 }
 function workspaceAction(action: string) {
   try {
-    if (action === 'workspace-restore' || action === 'workspace-legacy' || action === 'workspace-v2') {
+    if (action === 'workspace-restore' || action === 'workspace-legacy' || action === 'workspace-v2' || action === 'workspace-v3') {
       const raw = action === 'workspace-legacy' ? localStorage.getItem(oldKey)
         : action === 'workspace-v2' ? localStorage.getItem(v2Key)
-        : localStorage.getItem(workspaceKey) ?? localStorage.getItem(v2Key) ?? localStorage.getItem(oldKey);
+        : action === 'workspace-v3' ? localStorage.getItem(v3Key)
+        : localStorage.getItem(workspaceKey) ?? localStorage.getItem(v3Key) ?? localStorage.getItem(v2Key) ?? localStorage.getItem(oldKey);
       if (raw === null) return workspaceNotice('Хөтөчид хадгалсан зүйл алга.', 'No workspace saved in this browser.');
       return restore(raw);
     }
@@ -340,7 +351,7 @@ function workspaceAction(action: string) {
       downloadText('quantum-workspace.json', raw, 'application/json');
       return workspaceNotice('JSON файлыг татаж байна.', 'Downloading workspace JSON.');
     }
-    if (localStorage.getItem(workspaceKey) !== null && !confirm(words('Хөтөчид хадгалсан есөн туршилтыг солих уу?', 'Replace the browser save for all nine experiments?'))) return;
+    if (localStorage.getItem(workspaceKey) !== null && !confirm(words('Хөтөчид хадгалсан арван туршилтыг солих уу?', 'Replace the browser save for all ten experiments?'))) return;
     localStorage.setItem(workspaceKey, raw);
     workspaceNotice('Хөтөчид хадгаллаа.', 'Saved in this browser.');
   } catch (error) {
@@ -354,11 +365,12 @@ function workspaceFiles(): string {
   const saved = restoredSource?.sourceRevision?.slice(0, 12);
   return `<details id="workspace-files" ${open ? 'open' : ''}>
     <summary>${words('Ажлын орон зай ба файл', 'Workspace & files')} <span aria-hidden="true">⌄</span></summary>
-    <p>${words('Есөн туршилтын засвар, үр дүн, түүх, самбарыг хамтад нь хадгална. Сэргээх эсвэл файл нээхэд бүгдийг сольж, түр зогсооно. Хязгаар 32 МиБ. Хөтчийн багтаамж бага байж болно.',
-      'Save all nine experiments with drafts, results, retained histories and panels. Restoring or importing replaces them all and opens paused. Limit 32 MiB. Browser storage may hold less.')}</p>
+    <p>${words('Арван туршилтын засвар, үр дүн, түүх, самбарыг хамтад нь хадгална. Сэргээх эсвэл файл нээхэд бүгдийг сольж, түр зогсооно. Хязгаар 32 МиБ. Хөтчийн багтаамж бага байж болно.',
+      'Save all ten experiments with drafts, results, retained histories and panels. Restoring or importing replaces them all and opens paused. Limit 32 MiB. Browser storage may hold less.')}</p>
     <div class="file-actions">
       ${button('workspace-save', words('Хөтөчид хадгалах', 'Save in browser'), 'secondary')}
       ${button('workspace-restore', words('Хөтчөөс сэргээх', 'Restore from browser'), 'secondary')}
+      ${button('workspace-v3', words('Хуучин v3 хувилбарыг сэргээх', 'Restore older v3 save'), 'secondary')}
       ${button('workspace-v2', words('Хуучин v2 хувилбарыг сэргээх', 'Restore older v2 save'), 'secondary')}
       ${button('workspace-legacy', words('Хуучин v1 хувилбарыг сэргээх', 'Restore older v1 save'), 'secondary')}
       ${button('workspace-download', words('JSON татах', 'Download workspace JSON'), 'secondary')}
@@ -613,4 +625,6 @@ app.addEventListener('submit', event => event.preventDefault());
 // Read-only inspection supports reproducibility and presentation-invariance checks.
 Object.defineProperty(window, '__quantumLab', { value: () => { saveSession(); return JSON.parse(JSON.stringify({ lab, mode, system, timeIndex, familyIndex, branch, lang, panels, draft, sessions, box: boxSnapshot() })); }, writable: false });
 render();
-fetch('./source.json').then(response => { if (!response.ok) throw new Error('Source metadata'); return response.json(); }).then((data: SourceInfo) => { source = data; well.setSource(data.revision, data.sourceFiles?.['src/finite-well.ts'] ?? null); scattering.setSource(data.revision, data.sourceFiles?.['src/scattering.ts'] ?? null); render(); }).catch(() => { source = null; });
+fetch('./source.json').then(response => { if (!response.ok) throw new Error('Source metadata'); return response.json(); }).then((data: SourceInfo) => { source = data;
+  double.setSource(data.revision, data.sourceFiles?.['src/double-well.ts'] ?? null);
+  well.setSource(data.revision, data.sourceFiles?.['src/finite-well.ts'] ?? null); scattering.setSource(data.revision, data.sourceFiles?.['src/scattering.ts'] ?? null); render(); }).catch(() => { source = null; });
